@@ -63,8 +63,8 @@
   <path d="M905 513 H955" class="data"/>
   <path d="M1145 513 H1195" class="data"/>
   <path d="M470 711 H458 V434 H470" fill="none" stroke="#6F9DB2" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
-  <path d="M502 242 V278 H1050 V475" class="management"/>
-  <path d="M195 184 H205 V130 H1147 V625" class="management"/>
+  <path d="M502 242 V278 H680 V460 H955 V475" class="management"/>
+  <path d="M195 184 H205 V130 H1475 V610 H1147 V625" class="management"/>
   <path d="M1080 658 V580 H1050 V551" class="management"/>
   <path d="M1310 625 V590 H1080 V551" fill="none" stroke="#5F9270" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-blue)"/>
   <path d="M1310 725 V691" fill="none" stroke="#5F9270" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
@@ -135,8 +135,8 @@
   <text x="926" y="496" text-anchor="middle" class="edge-label">service</text>
   <rect x="1148" y="482" width="48" height="20" rx="4" fill="#F8FBFD"/>
   <text x="1172" y="496" text-anchor="middle" class="edge-label">SQL</text>
-  <rect x="855" y="264" width="170" height="22" rx="5" fill="#F5F7FA"/>
-  <text x="940" y="279" text-anchor="middle" class="edge-label">ECR image referenced by Git</text>
+  <rect x="763" y="440" width="115" height="20" rx="4" fill="#EFF7F1"/>
+  <text x="820" y="454" text-anchor="middle" class="edge-label">image pull</text>
   <rect x="692" y="116" width="180" height="20" rx="4" fill="#FFFFFF"/>
   <text x="782" y="130" text-anchor="middle" class="edge-label">GitOps desired state</text>
 
