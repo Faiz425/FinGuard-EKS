@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960" role="img" aria-labelledby="title desc">
+  <title id="title">FinGuard target AWS EKS architecture</title>
+  <desc id="desc">Planned architecture for FinGuard: GitHub Actions builds and scans images, AWS EKS hosts private worker nodes, traffic enters through Route 53 and an internet-facing load balancer to NGINX Ingress, with CertManager, ExternalDNS, ArgoCD, Prometheus, and Grafana.</desc>
+  <defs>
+    <marker id="arrow-navy" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#536273"/></marker>
+    <marker id="arrow-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#28708B"/></marker>
+    <marker id="arrow-purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#7965A8"/></marker>
+    <marker id="arrow-orange" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#D68B22"/></marker>
+    <style>
+      .title { font: 700 26px Arial, sans-serif; fill: #172B4D; }
+      .subtitle { font: 14px Arial, sans-serif; fill: #5B6573; }
+      .boundary { font: 700 13px Arial, sans-serif; letter-spacing: .5px; fill: #7A4B0E; }
+      .group { font: 700 12px Arial, sans-serif; letter-spacing: .35px; fill: #3B6F86; }
+      .label { font: 700 13px Arial, sans-serif; fill: #172B4D; }
+      .small { font: 11px Arial, sans-serif; fill: #5B6573; }
+      .edge-label { font: 11px Arial, sans-serif; fill: #536273; }
+      .card { stroke-width: 1.5; rx: 9; }
+      .solid { fill: none; stroke: #536273; stroke-width: 2; marker-end: url(#arrow-navy); }
+      .data { fill: none; stroke: #28708B; stroke-width: 2.4; marker-end: url(#arrow-blue); }
+      .management { fill: none; stroke: #7965A8; stroke-width: 1.7; stroke-dasharray: 6 5; marker-end: url(#arrow-purple); }
+      .delivery { fill: none; stroke: #D68B22; stroke-width: 1.7; marker-end: url(#arrow-orange); }
+    </style>
+  </defs>
+  <rect width="1600" height="960" fill="#F5F7FA"/>
+  <text x="40" y="52" class="title">FinGuard | Platform architecture</text>
+  <text x="40" y="82" class="subtitle">Target state · single AWS region · private EKS worker nodes · synthetic finance data</text>
+  <rect x="1370" y="31" width="165" height="30" rx="15" fill="#FFF4E5" stroke="#E7A23B"/>
+  <text x="1452" y="51" text-anchor="middle" style="font:700 11px Arial,sans-serif;fill:#875B12;letter-spacing:.4px">PLANNED DESIGN</text>
+
+  <!-- External actors and delivery tooling -->
+  <rect x="35" y="155" width="160" height="76" rx="9" fill="#FFFFFF" stroke="#596579" class="card"/>
+  <text x="115" y="184" text-anchor="middle" class="label">GitHub repository</text>
+  <text x="115" y="205" text-anchor="middle" class="small">app · Terraform · GitOps</text>
+  <rect x="35" y="265" width="160" height="96" rx="9" fill="#F1F4F8" stroke="#596579" class="card"/>
+  <text x="115" y="291" text-anchor="middle" class="label">GitHub Actions</text>
+  <text x="115" y="312" text-anchor="middle" class="small">tests · Checkov · Trivy</text>
+  <text x="115" y="330" text-anchor="middle" class="small">build · publish · image PR</text>
+  <text x="115" y="348" text-anchor="middle" class="small">OIDC to AWS</text>
+  <rect x="35" y="475" width="160" height="68" rx="9" fill="#FFFFFF" stroke="#596579" class="card"/>
+  <text x="115" y="503" text-anchor="middle" class="label">User</text>
+  <text x="115" y="523" text-anchor="middle" class="small">HTTPS request</text>
+
+  <!-- AWS account and network boundaries -->
+  <rect x="215" y="120" width="1340" height="805" rx="15" fill="#FFFFFF" stroke="#D68B22" stroke-width="2"/>
+  <text x="238" y="147" class="boundary">AWS ACCOUNT</text>
+  <rect x="430" y="300" width="1100" height="595" rx="13" fill="#F8FBFD" stroke="#4B8AA8" stroke-width="2"/>
+  <text x="452" y="329" class="group">VPC · TWO AVAILABILITY ZONES · RESTRICTED SECURITY GROUPS</text>
+  <rect x="450" y="365" width="225" height="505" rx="10" fill="#EAF4F9" stroke="#8BB5C9"/>
+  <text x="562" y="390" text-anchor="middle" class="group">PUBLIC SUBNETS · AZ-A / AZ-B</text>
+  <rect x="695" y="365" width="815" height="505" rx="10" fill="#EFF7F1" stroke="#8CB39A"/>
+  <text x="1102" y="390" text-anchor="middle" style="font:700 12px Arial,sans-serif;letter-spacing:.35px;fill:#3F7150">PRIVATE SUBNETS · AZ-A / AZ-B</text>
+  <rect x="715" y="405" width="775" height="440" rx="10" fill="#FFFFFF" stroke="#9A8AC7"/>
+  <text x="1102" y="430" text-anchor="middle" style="font:700 12px Arial,sans-serif;letter-spacing:.35px;fill:#594A85">EKS MANAGED NODE GROUPS · PRIVATE WORKERS</text>
+
+  <!-- Edges, placed before service cards -->
+  <path d="M115 231 V265" class="delivery"/>
+  <path d="M195 310 H210 V200 H240" class="delivery"/>
+  <path d="M195 310 H410 V202 H425" class="delivery"/>
+  <path d="M195 310 H590 V202 H600" class="delivery"/>
+  <path d="M195 509 H220" class="solid"/>
+  <path d="M400 484 H430 V537 H470" class="solid"/>
+  <path d="M655 537 H700 V513 H740" class="data"/>
+  <path d="M905 513 H955" class="data"/>
+  <path d="M1145 513 H1195" class="data"/>
+  <path d="M470 711 H458 V434 H470" fill="none" stroke="#6F9DB2" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <path d="M502 242 V278 H1050 V475" class="management"/>
+  <path d="M195 184 H205 V130 H1147 V625" class="management"/>
+  <path d="M1080 658 V580 H1050 V551" class="management"/>
+  <path d="M1310 625 V590 H1080 V551" fill="none" stroke="#5F9270" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-blue)"/>
+  <path d="M1310 725 V691" fill="none" stroke="#5F9270" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+
+  <!-- AWS account services -->
+  <rect x="240" y="160" width="165" height="82" rx="9" fill="#FFF7E8" stroke="#D99A3D" class="card"/>
+  <text x="322" y="187" text-anchor="middle" class="label" style="fill:#704B14">IAM roles</text>
+  <text x="322" y="207" text-anchor="middle" class="small">GitHub OIDC · IRSA</text>
+  <text x="322" y="224" text-anchor="middle" class="small">node role · least privilege</text>
+  <rect x="425" y="160" width="155" height="82" rx="9" fill="#FFF7E8" stroke="#D99A3D" class="card"/>
+  <text x="502" y="187" text-anchor="middle" class="label" style="fill:#704B14">Amazon ECR</text>
+  <text x="502" y="207" text-anchor="middle" class="small">scanned, versioned</text>
+  <text x="502" y="224" text-anchor="middle" class="small">container images</text>
+  <rect x="600" y="160" width="170" height="82" rx="9" fill="#FFF7E8" stroke="#D99A3D" class="card"/>
+  <text x="685" y="187" text-anchor="middle" class="label" style="fill:#704B14">Terraform state</text>
+  <text x="685" y="207" text-anchor="middle" class="small">encrypted, versioned S3</text>
+  <text x="685" y="224" text-anchor="middle" class="small">locking enabled</text>
+  <rect x="790" y="160" width="250" height="82" rx="9" fill="#F3F0FA" stroke="#8D7BBB" class="card"/>
+  <text x="915" y="187" text-anchor="middle" class="label" style="fill:#514477">Amazon EKS control plane</text>
+  <text x="915" y="212" text-anchor="middle" class="small">AWS-managed · worker nodes stay private</text>
+
+  <!-- Runtime network services -->
+  <rect x="220" y="435" width="180" height="98" rx="9" fill="#FFF7E8" stroke="#D99A3D" class="card"/>
+  <text x="310" y="464" text-anchor="middle" class="label" style="fill:#704B14">Route 53</text>
+  <text x="310" y="486" text-anchor="middle" class="small">public hosted zone</text>
+  <text x="310" y="506" text-anchor="middle" class="small">ExternalDNS · ACME DNS-01</text>
+  <rect x="470" y="405" width="185" height="58" rx="8" fill="#FFFFFF" stroke="#6F9DB2" class="card"/>
+  <text x="562" y="440" text-anchor="middle" class="label" style="fill:#285D75">Internet Gateway</text>
+  <rect x="470" y="500" width="185" height="74" rx="8" fill="#FFFFFF" stroke="#6F9DB2" class="card"/>
+  <text x="562" y="528" text-anchor="middle" class="label" style="fill:#285D75">Network Load Balancer</text>
+  <text x="562" y="550" text-anchor="middle" class="small">public · ports 80 / 443</text>
+  <rect x="470" y="675" width="185" height="72" rx="8" fill="#FFFFFF" stroke="#6F9DB2" class="card"/>
+  <text x="562" y="704" text-anchor="middle" class="label" style="fill:#285D75">NAT Gateways</text>
+  <text x="562" y="725" text-anchor="middle" class="small">private egress · one per AZ</text>
+
+  <!-- Kubernetes workloads and platform services -->
+  <rect x="740" y="475" width="165" height="76" rx="8" fill="#F5F2FB" stroke="#9A8AC7" class="card"/>
+  <text x="822" y="504" text-anchor="middle" class="label" style="fill:#594A85">NGINX Ingress</text>
+  <text x="822" y="526" text-anchor="middle" class="small">TLS termination · routing</text>
+  <rect x="955" y="475" width="190" height="76" rx="8" fill="#EDF7F0" stroke="#84A88D" class="card"/>
+  <text x="1050" y="502" text-anchor="middle" class="label" style="fill:#3F7150">FinGuard application</text>
+  <text x="1050" y="523" text-anchor="middle" class="small">web + API · synthetic data</text>
+  <text x="1050" y="540" text-anchor="middle" class="small">metrics · health endpoints</text>
+  <rect x="1195" y="475" width="190" height="76" rx="8" fill="#F4F6F8" stroke="#8A98A8" class="card"/>
+  <text x="1290" y="505" text-anchor="middle" class="label" style="fill:#445267">PostgreSQL</text>
+  <text x="1290" y="527" text-anchor="middle" class="small">demo persistence</text>
+
+  <rect x="740" y="625" width="150" height="66" rx="8" fill="#F5F2FB" stroke="#9A8AC7" class="card"/>
+  <text x="815" y="653" text-anchor="middle" class="label" style="font-size:12px;fill:#594A85">CertManager</text>
+  <text x="815" y="674" text-anchor="middle" class="small">Let’s Encrypt · DNS-01</text>
+  <rect x="910" y="625" width="150" height="66" rx="8" fill="#F5F2FB" stroke="#9A8AC7" class="card"/>
+  <text x="985" y="653" text-anchor="middle" class="label" style="font-size:12px;fill:#594A85">ExternalDNS</text>
+  <text x="985" y="674" text-anchor="middle" class="small">Route 53 records</text>
+  <rect x="1080" y="625" width="135" height="66" rx="8" fill="#F5F2FB" stroke="#9A8AC7" class="card"/>
+  <text x="1147" y="653" text-anchor="middle" class="label" style="font-size:12px;fill:#594A85">ArgoCD</text>
+  <text x="1147" y="674" text-anchor="middle" class="small">Git reconciliation</text>
+  <rect x="1235" y="625" width="150" height="66" rx="8" fill="#EDF7F0" stroke="#84A88D" class="card"/>
+  <text x="1310" y="653" text-anchor="middle" class="label" style="font-size:12px;fill:#3F7150">Prometheus</text>
+  <text x="1310" y="674" text-anchor="middle" class="small">cluster + app metrics</text>
+  <rect x="1235" y="725" width="150" height="62" rx="8" fill="#EDF7F0" stroke="#84A88D" class="card"/>
+  <text x="1310" y="751" text-anchor="middle" class="label" style="font-size:12px;fill:#3F7150">Grafana</text>
+  <text x="1310" y="772" text-anchor="middle" class="small">dashboards</text>
+
+  <!-- Edge annotations -->
+  <rect x="673" y="516" width="62" height="22" rx="5" fill="#F8FBFD"/>
+  <text x="704" y="531" text-anchor="middle" class="edge-label">HTTPS</text>
+  <rect x="897" y="482" width="59" height="20" rx="4" fill="#F8FBFD"/>
+  <text x="926" y="496" text-anchor="middle" class="edge-label">service</text>
+  <rect x="1148" y="482" width="48" height="20" rx="4" fill="#F8FBFD"/>
+  <text x="1172" y="496" text-anchor="middle" class="edge-label">SQL</text>
+  <rect x="855" y="264" width="170" height="22" rx="5" fill="#F5F7FA"/>
+  <text x="940" y="279" text-anchor="middle" class="edge-label">ECR image referenced by Git</text>
+  <rect x="692" y="116" width="180" height="20" rx="4" fill="#FFFFFF"/>
+  <text x="782" y="130" text-anchor="middle" class="edge-label">GitOps desired state</text>
+
+  <!-- Footer -->
+  <line x1="40" y1="912" x2="1560" y2="912" stroke="#D9DEE5"/>
+  <text x="40" y="938" class="small">Solid arrows: request and delivery paths · Dashed arrows: GitOps, image pull, or reconciliation</text>
+  <text x="1560" y="938" text-anchor="end" class="small">Architecture is a target design, not a deployed environment.</text>
+</svg>

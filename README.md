@@ -30,56 +30,11 @@ The application scope is intentionally limited so the project can focus on relia
 
 ## Target architecture
 
-The following diagram is the **planned architecture**. It will be updated as the implementation evolves.
+The diagram below is an **editable draw.io target design**, not a claim that the system is already deployed. Open the source in [diagrams.net](https://app.diagrams.net/) to inspect or edit it; the SVG is included as a GitHub-friendly preview.
 
-```mermaid
-flowchart LR
-    Browser[User browser]
-    GitHub[GitHub repository]
-    Actions[GitHub Actions<br/>tests, Checkov, Trivy]
-    ECR[Amazon ECR<br/>versioned images]
-    Terraform[Terraform workflow<br/>OIDC to AWS]
-    Argo[ArgoCD<br/>GitOps reconciliation]
-    R53[Route 53 public hosted zone]
+[Editable draw.io source](docs/architecture.drawio) · [SVG preview](docs/architecture.svg)
 
-    subgraph AWS[AWS account]
-        subgraph VPC[VPC]
-            subgraph Public[Public subnets]
-                NLB[Network Load Balancer]
-            end
-            subgraph EKS[Amazon EKS]
-                subgraph Private[Private worker subnets]
-                    Ingress[NGINX Ingress Controller]
-                    App[FinGuard application pods]
-                    DB[(PostgreSQL<br/>demo data)]
-                    CM[CertManager]
-                    ED[ExternalDNS]
-                    Prom[Prometheus]
-                    Grafana[Grafana]
-                    Argo
-                end
-            end
-        end
-    end
-
-    Browser -->|HTTPS| R53
-    R53 --> NLB
-    NLB --> Ingress
-    Ingress --> App
-    App --> DB
-    ED -. updates ingress DNS records .-> R53
-    CM -. DNS-01 challenge .-> R53
-    Prom -->|scrapes metrics| App
-    Grafana -->|queries| Prom
-
-    GitHub --> Actions
-    Actions -->|pushes scanned image| ECR
-    Actions -->|proposes image version in Git| GitHub
-    GitHub -->|desired state| Argo
-    ECR -. image referenced by desired state .-> App
-    GitHub --> Terraform
-    Terraform -. provisions AWS resources .-> AWS
-```
+![FinGuard target AWS EKS architecture](docs/architecture.svg)
 
 ### Deployment flow
 
@@ -113,6 +68,8 @@ This repository is being built incrementally. At the current planning stage it c
 - `README.md` — project overview, target architecture, and implementation plan.
 - `PROJECT_BOARD.md` — rubric-aligned backlog and acceptance criteria.
 - `.gitignore` — ignores local secrets and generated Terraform state.
+- `docs/architecture.drawio` — editable diagrams.net architecture source.
+- `docs/architecture.svg` — architecture preview embedded above.
 
 The planned layout as implementation progresses:
 
