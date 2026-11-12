@@ -30,11 +30,15 @@ The application scope is intentionally limited so the project can focus on relia
 
 ## Target architecture
 
-The diagram below is an **editable draw.io target design**, not a claim that the system is already deployed. Open the source in [diagrams.net](https://app.diagrams.net/) to inspect or edit it; the SVG is included as a GitHub-friendly preview.
+*Architecture diagrams will be added in the final documentation phase (FG-015). The target design includes:*
 
-[Editable draw.io source](docs/architecture.drawio) · [SVG preview](docs/architecture.svg)
-
-![FinGuard target AWS EKS architecture](docs/architecture.svg)
+- VPC with public and private subnets across two Availability Zones
+- EKS control plane with managed node groups in private subnets
+- NGINX Ingress Controller in public subnets
+- CertManager for TLS certificates
+- ExternalDNS for Route 53 record management
+- ArgoCD for GitOps deployment
+- Prometheus and Grafana for monitoring
 
 ### Deployment flow
 
@@ -68,8 +72,6 @@ This repository is being built incrementally. At the current planning stage it c
 - `README.md` — project overview, target architecture, and implementation plan.
 - `PROJECT_BOARD.md` — rubric-aligned backlog and acceptance criteria.
 - `.gitignore` — ignores local secrets and generated Terraform state.
-- `docs/architecture.drawio` — editable diagrams.net architecture source.
-- `docs/architecture.svg` — architecture preview embedded above.
 
 The planned layout as implementation progresses:
 
