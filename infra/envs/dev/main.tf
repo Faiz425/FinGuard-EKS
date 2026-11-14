@@ -6,6 +6,14 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.23"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.10"
+    }
   }
 
   backend "s3" {
@@ -21,6 +29,38 @@ provider "aws" {
   region = "eu-west-2"
 }
 
+variable "node_capacity_type" {
+  description = "EKS node group capacity type: ON_DEMAND or SPOT"
+  type        = string
+  default     = "ON_DEMAND"
+}
+
+# ─── Kubernetes provider (configured after EKS cluster exists) ───
+provider "kubernetes" {
+  host                   = module.eks.cluster_endpoint
+  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
+
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_id]
+  }
+}
+
+# ─── Helm provider (configured after EKS cluster exists) ───
+provider "helm" {
+  kubernetes {
+    host                   = module.eks.cluster_endpoint
+    cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
+
+    exec {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_id]
+    }
+  }
+}
+
 # ─── VPC Module ───
 module "vpc" {
   source        = "../../modules/vpc"
@@ -32,13 +72,13 @@ module "vpc" {
 module "eks" {
   source                          = "../../modules/eks"
   cluster_name                    = "finguard-dev"
-  cluster_version                 = "1.28"
+  cluster_version                 = "1.30"
   vpc_id                          = module.vpc.vpc_id
   private_subnet_ids              = module.vpc.private_subnet_ids
   public_subnet_ids               = module.vpc.public_subnet_ids
   security_group_eks_cluster_id   = module.vpc.security_group_eks_cluster_id
   security_group_eks_nodes_id     = module.vpc.security_group_eks_nodes_id
-  node_capacity_type              = "SPOT"
+  node_capacity_type              = var.node_capacity_type
   node_instance_types             = ["t3.medium"]
   node_min_size                   = 1
   node_max_size                   = 2
