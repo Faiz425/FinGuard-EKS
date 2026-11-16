@@ -9,8 +9,9 @@ variable "cluster_oidc_issuer_url" {
 }
 
 variable "cluster_oidc_issuer_arn" {
-  description = "EKS cluster OIDC issuer ARN"
+  description = "EKS cluster OIDC issuer ARN (optional, auto-constructed from URL if not provided)"
   type        = string
+  default     = ""
 }
 
 variable "project_name" {
