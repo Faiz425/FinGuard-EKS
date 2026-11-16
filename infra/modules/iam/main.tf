@@ -11,13 +11,13 @@ locals {
   # Service account namespaces and names
   service_accounts = {
     nginx_ingress = { namespace = "ingress-nginx", name = "ingress-nginx" }
-    prometheus    = { namespace = "monitoring",    name = "prometheus" }
-    grafana       = { namespace = "monitoring",    name = "grafana" }
-    falco         = { namespace = "falco",         name = "falco" }
-    kyverno       = { namespace = "kyverno",       name = "kyverno" }
-    cert_manager  = { namespace = "cert-manager",  name = "cert-manager" }
-    external_dns  = { namespace = "external-dns",  name = "external-dns" }
-    trivy_scanner = { namespace = "trivy-system",  name = "trivy-scanner" }
+    prometheus    = { namespace = "monitoring", name = "prometheus" }
+    grafana       = { namespace = "monitoring", name = "grafana" }
+    falco         = { namespace = "falco", name = "falco" }
+    kyverno       = { namespace = "kyverno", name = "kyverno" }
+    cert_manager  = { namespace = "cert-manager", name = "cert-manager" }
+    external_dns  = { namespace = "external-dns", name = "external-dns" }
+    trivy_scanner = { namespace = "trivy-system", name = "trivy-scanner" }
   }
 }
 
@@ -66,8 +66,8 @@ resource "aws_iam_role_policy" "nginx_ingress" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "elasticloadbalancing:Describe*",
           "elasticloadbalancing:CreateLoadBalancer",
           "elasticloadbalancing:CreateListener",
@@ -87,8 +87,8 @@ resource "aws_iam_role_policy" "nginx_ingress" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "acm:DescribeCertificate",
           "acm:ListCertificates",
           "acm:GetCertificate"
@@ -96,8 +96,8 @@ resource "aws_iam_role_policy" "nginx_ingress" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "shield:CreateProtection",
           "shield:DeleteProtection",
           "shield:DescribeProtection"
@@ -105,8 +105,8 @@ resource "aws_iam_role_policy" "nginx_ingress" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "wafv2:GetWebACL",
           "wafv2:AssociateWebACL",
           "wafv2:DisassociateWebACL"
@@ -124,8 +124,8 @@ resource "aws_iam_role_policy" "prometheus" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "cloudwatch:GetMetricStatistics",
           "cloudwatch:ListMetrics",
           "cloudwatch:GetMetricData"
@@ -133,8 +133,8 @@ resource "aws_iam_role_policy" "prometheus" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "ec2:DescribeInstances",
           "ec2:DescribeRegions",
           "ec2:DescribeAvailabilityZones",
@@ -146,16 +146,16 @@ resource "aws_iam_role_policy" "prometheus" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "eks:DescribeCluster",
           "eks:ListClusters"
         ]
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "tag:GetResources"
         ]
         Resource = "*"
@@ -171,8 +171,8 @@ resource "aws_iam_role_policy" "grafana" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "cloudwatch:GetMetricStatistics",
           "cloudwatch:ListMetrics",
           "cloudwatch:GetMetricData",
@@ -193,15 +193,15 @@ resource "aws_iam_role_policy" "falco" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "cloudwatch:PutMetricData"
         ]
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "logs:CreateLogGroup",
           "logs:CreateLogStream",
           "logs:PutLogEvents",
@@ -211,8 +211,8 @@ resource "aws_iam_role_policy" "falco" {
         Resource = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/${var.cluster_name}/falco*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "securityhub:BatchImportFindings"
         ]
         Resource = "*"
@@ -228,15 +228,15 @@ resource "aws_iam_role_policy" "kyverno" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "cloudwatch:PutMetricData"
         ]
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "logs:CreateLogGroup",
           "logs:CreateLogStream",
           "logs:PutLogEvents"
@@ -254,8 +254,8 @@ resource "aws_iam_role_policy" "cert_manager" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "route53:GetChange",
           "route53:ListHostedZonesByName",
           "route53:ListResourceRecordSets",
@@ -274,8 +274,8 @@ resource "aws_iam_role_policy" "external_dns" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "route53:ChangeResourceRecordSets",
           "route53:ListHostedZones",
           "route53:ListResourceRecordSets"
@@ -293,8 +293,8 @@ resource "aws_iam_role_policy" "trivy_scanner" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "ecr:GetAuthorizationToken",
           "ecr:BatchGetImage",
           "ecr:GetDownloadUrlForLayer",
@@ -305,8 +305,8 @@ resource "aws_iam_role_policy" "trivy_scanner" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "kms:Decrypt",
           "kms:GenerateDataKey"
         ]
