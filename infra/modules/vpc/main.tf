@@ -175,6 +175,20 @@ resource "aws_vpc_endpoint" "cloudwatch_logs" {
   tags = local.common_tags
 }
 
+# EC2 Endpoint (for instance metadata and API access)
+resource "aws_vpc_endpoint" "ec2" {
+  count = contains(var.vpc_endpoints, "ec2") ? 1 : 0
+
+  vpc_id              = aws_vpc.main.id
+  service_name        = "com.amazonaws.${data.aws_region.current.name}.ec2"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = aws_subnet.private[*].id
+  security_group_ids  = [aws_security_group.vpc_endpoints.id]
+  private_dns_enabled = true
+
+  tags = local.common_tags
+}
+
 # ─── Security Group for VPC Endpoints ───
 resource "aws_security_group" "vpc_endpoints" {
   name        = "${var.project_name}-${var.environment}-vpc-endpoints"

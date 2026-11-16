@@ -43,5 +43,5 @@ variable "enable_nat_gateway" {
 variable "vpc_endpoints" {
   description = "VPC endpoints to create for private subnet egress"
   type        = list(string)
-  default     = ["s3", "ecr.api", "ecr.dkr", "logs"]
+  default     = ["s3", "ecr.api", "ecr.dkr", "logs", "ec2"]
 }
