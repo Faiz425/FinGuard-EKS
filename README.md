@@ -109,3 +109,4 @@ AWS resources such as EKS, load balancers, NAT gateways, and storage can incur c
 ## Current setup
 
 There are no application or infrastructure deployment commands yet because those components have not been implemented. Setup and verification instructions will be added alongside the code as each milestone is completed.
+# workflow test
