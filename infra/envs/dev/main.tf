@@ -97,6 +97,24 @@ module "iam" {
   vpc_id                  = module.vpc.vpc_id
 }
 
+# ─── ECR Module ───
+module "ecr" {
+  source        = "../../modules/ecr"
+  project_name  = "finguard"
+  environment   = "dev"
+  repositories = {
+    "app" = {
+      image_tag_mutability = "MUTABLE"
+      scan_on_push         = true
+    }
+    "nginx" = {
+      image_tag_mutability = "IMMUTABLE"
+      scan_on_push         = true
+    }
+  }
+}
+
+
 
 # Outputs for other modules
 output "vpc_id" {
