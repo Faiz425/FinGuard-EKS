@@ -130,6 +130,21 @@ module "monitoring" {
   storage_size           = "10Gi"
 }
 
+# ─── NGINX Ingress (AWS Load Balancer Controller) ───
+module "nginx_ingress" {
+  source                 = "../../modules/nginx-ingress"
+  cluster_name           = module.eks.cluster_id
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_certificate_authority_data
+  nginx_ingress_role_arn = module.iam.nginx_ingress_role_arn
+  vpc_id                 = module.vpc.vpc_id
+  project_name           = "finguard"
+  environment            = "dev"
+  namespace              = "kube-system"
+  chart_version          = "1.8.0"
+  replica_count          = 1
+}
+
 
 
 # Outputs for other modules
