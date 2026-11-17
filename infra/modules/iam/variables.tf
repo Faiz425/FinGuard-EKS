@@ -44,3 +44,10 @@ variable "additional_role_arns" {
   type        = map(string)
   default     = {}
 }
+
+variable "github_repo" {
+  description = "GitHub repository in format 'owner/repo' (e.g., 'faiz425/EKS-Project')"
+  type        = string
+  default     = ""
+}
+

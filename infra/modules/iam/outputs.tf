@@ -50,4 +50,8 @@ output "oidc_provider_arn" {
   value       = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${replace(var.cluster_oidc_issuer_url, "https://", "")}"
 }
 
+output "github_actions_role_arn" {
+  description = "IRSA role ARN for GitHub Actions Terraform automation"
+  value       = aws_iam_role.github_actions.arn
+}
 

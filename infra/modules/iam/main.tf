@@ -320,3 +320,75 @@ resource "aws_iam_role_policy" "trivy_scanner" {
     ]
   })
 }
+
+# ─── GitHub Actions OIDC Role (for Terraform automation) ───
+resource "aws_iam_role" "github_actions" {
+  name               = "${var.project_name}-${var.environment}-github-actions"
+  description        = "Role for GitHub Actions to run Terraform"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.common_tags
+}
+
+data "aws_iam_policy_document" "github_actions_trust" {
+  statement {
+    effect = "Allow"
+    principals {
+      type        = "Federated"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"]
+    }
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repo}:*"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "github_actions" {
+  role = aws_iam_role.github_actions.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = [
+          "s3:ListBucket",
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject"
+        ]
+        Resource = [
+          "arn:aws:s3:::finguard-terraform-state-113462084471",
+          "arn:aws:s3:::finguard-terraform-state-113462084471/*"
+        ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:DeleteItem"
+        ]
+        Resource = "arn:aws:dynamodb:eu-west-2:113462084471:table/terraform-locks"
+      },
+      {
+        Effect   = "Allow"
+        Action   = [
+          "ec2:*",
+          "eks:*",
+          "iam:*",
+          "ecr:*",
+          "elasticloadbalancing:*",
+          "route53:*",
+          "acm:*",
+          "cloudwatch:*",
+          "logs:*",
+          "kms:*",
+          "sts:*"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}

@@ -42,9 +42,9 @@ variable "namespace" {
 }
 
 variable "prometheus_version" {
-  description = "Prometheus Helm chart version"
+  description = "Prometheus Helm chart version (kube-prometheus-stack)"
   type        = string
-  default     = "25.25.0" # kube-prometheus-stack version
+  default     = "67.0.0"
 }
 
 variable "grafana_version" {

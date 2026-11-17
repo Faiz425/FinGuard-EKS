@@ -113,9 +113,27 @@ resource "helm_release" "aws_load_balancer_controller" {
 
   # Disable ingressClass creation (we'll create it manually)
   set {
-    name  = "ingressClass.create"
+    name  = "ingressClass.enabled"
     value = "false"
   }
 
   depends_on = [kubernetes_service_account.aws_load_balancer_controller]
 }
+
+# ─── IngressClass for ALB ───
+# Already created in cluster during previous apply - managed externally
+# resource "kubernetes_manifest" "alb_ingress_class" {
+#   manifest = {
+#     apiVersion = "networking.k8s.io/v1"
+#     kind       = "IngressClass"
+#     metadata = {
+#       name = "alb"
+#       annotations = {
+#         "ingressclass.kubernetes.io/is-default-class" = "true"
+#       }
+#     }
+#     spec = {
+#       controller = "ingress.k8s.aws/alb"
+#     }
+#   }
+# }

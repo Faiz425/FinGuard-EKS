@@ -12,14 +12,60 @@ locals {
         rulePriority = 1
         description  = "Keep last 10 tagged images"
         selection = {
-          tagStatus   = "tagged"
-          countType   = "imageCountMoreThan"
-          countNumber = 10
+          tagStatus      = "tagged"
+          countType      = "imageCountMoreThan"
+          countNumber    = 10
+          tagPatternList = [".*"]
         }
         action = { type = "expire" }
       },
       {
         rulePriority = 2
+        description  = "Delete untagged images after 1 day"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 1
+        }
+        action = { type = "expire" }
+      }
+    ]
+  })
+
+  # Lifecycle policy for MUTABLE repos (app) - keep 10 tagged, expire untagged after 1 day
+  mutable_lifecycle_policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Keep last 10 tagged images"
+        selection = {
+          tagStatus      = "tagged"
+          countType      = "imageCountMoreThan"
+          countNumber    = 10
+          tagPatternList = [".*"]
+        }
+        action = { type = "expire" }
+      },
+      {
+        rulePriority = 2
+        description  = "Delete untagged images after 1 day"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 1
+        }
+        action = { type = "expire" }
+      }
+    ]
+  })
+
+  # Lifecycle policy for IMMUTABLE repos (nginx) - no tagged expiry, only untagged after 1 day
+  immutable_lifecycle_policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
         description  = "Delete untagged images after 1 day"
         selection = {
           tagStatus   = "untagged"
