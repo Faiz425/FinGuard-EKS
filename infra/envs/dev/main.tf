@@ -99,9 +99,9 @@ module "iam" {
 
 # ─── ECR Module ───
 module "ecr" {
-  source        = "../../modules/ecr"
-  project_name  = "finguard"
-  environment   = "dev"
+  source       = "../../modules/ecr"
+  project_name = "finguard"
+  environment  = "dev"
   repositories = {
     "app" = {
       image_tag_mutability = "MUTABLE"
@@ -112,6 +112,22 @@ module "ecr" {
       scan_on_push         = true
     }
   }
+}
+
+# ─── Monitoring Module ───
+module "monitoring" {
+  source                 = "../../modules/monitoring"
+  cluster_name           = module.eks.cluster_id
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_certificate_authority_data
+  prometheus_role_arn    = module.iam.prometheus_role_arn
+  grafana_role_arn       = module.iam.grafana_role_arn
+  project_name           = "finguard"
+  environment            = "dev"
+  namespace              = "monitoring"
+  prometheus_version     = "25.25.0"
+  retention_days         = "15d"
+  storage_size           = "10Gi"
 }
 
 
