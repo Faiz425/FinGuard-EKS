@@ -115,7 +115,7 @@ resource "aws_eks_node_group" "primary" {
     min_size     = var.node_min_size
   }
 
-  ami_type = "AL2_x86_64"
+  ami_type  = "AL2_x86_64"
   disk_size = 20
 
   labels = {

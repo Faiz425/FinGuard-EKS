@@ -49,3 +49,5 @@ output "oidc_provider_arn" {
   description = "EKS OIDC provider ARN (for manual trust policies)"
   value       = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${replace(var.cluster_oidc_issuer_url, "https://", "")}"
 }
+
+
