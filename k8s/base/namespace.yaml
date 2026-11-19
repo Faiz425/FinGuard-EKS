@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: finguard
+  labels:
+    name: finguard
+    app.kubernetes.io/name: finguard
+    app.kubernetes.io/part-of: finguard

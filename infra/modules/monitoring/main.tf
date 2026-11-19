@@ -84,14 +84,21 @@ resource "helm_release" "kube_prometheus_stack" {
   name       = "kube-prometheus-stack"
   repository = "https://prometheus-community.github.io/helm-charts"
   chart      = "kube-prometheus-stack"
-  version    = var.prometheus_version
+  version    = "93.3.1"
   namespace  = var.namespace
 
   # Wait for resources to be ready
   timeout         = 600
   wait_for_jobs   = true
   cleanup_on_fail = true
-  force_update    = true
+  # Atomic ensures rollback on failure and avoids "operation in progress" errors
+  atomic          = true
+  # Adopt existing release in cluster (avoids "cannot re-use a name" error)
+  reuse_values    = true
+  # Skip CRD installation (CRDs managed separately or already exist)
+  skip_crds       = true
+  # Don't force recreate on diff
+  force_update    = false
 
   set {
     name  = "prometheus.serviceAccount.name"
@@ -147,6 +154,37 @@ resource "helm_release" "kube_prometheus_stack" {
   # Enable EKS control plane metrics via ServiceMonitors
   set {
     name  = "prometheus.prometheusSpec.enableRemoteWriteReceiver"
+    value = "false"
+  }
+
+  # Disable control-plane components that create ServiceMonitors requiring prometheus.serviceAccount.create=true
+  # We use our own IRSA ServiceAccount, so disable these
+  set {
+    name  = "kubeApiServer.enabled"
+    value = "false"
+  }
+  set {
+    name  = "kubeControllerManager.enabled"
+    value = "false"
+  }
+  set {
+    name  = "kubeScheduler.enabled"
+    value = "false"
+  }
+  set {
+    name  = "kubelet.enabled"
+    value = "false"
+  }
+  set {
+    name  = "kubeProxy.enabled"
+    value = "false"
+  }
+  set {
+    name  = "kubeEtcd.enabled"
+    value = "false"
+  }
+  set {
+    name  = "coreDns.enabled"
     value = "false"
   }
 
@@ -215,3 +253,75 @@ resource "helm_release" "kube_prometheus_stack" {
     kubernetes_service_account.kube_state_metrics,
   ]
 }
+
+# ─── ServiceMonitor for EKS Control Plane (API server, scheduler, controller-manager) ───
+# Disabled: CRDs may not be installed during destroy
+# resource "kubernetes_manifest" "eks_control_plane_servicemonitor" {
+#   manifest = {
+#     apiVersion = "monitoring.coreos.com/v1"
+#     kind       = "ServiceMonitor"
+#     metadata = {
+#       name      = "eks-control-plane"
+#       namespace = var.namespace
+#       labels = {
+#         "release" = "kube-prometheus-stack"
+#       }
+#     }
+#     spec = {
+#       selector = {
+#         matchLabels = {
+#           "k8s-app" = "eks-control-plane"
+#         }
+#       }
+#       endpoints = [
+#         {
+#           port   = "https"
+#           scheme = "https"
+#           tlsConfig = {
+#             insecureSkipVerify = true
+#           }
+#           interval = "30s"
+#         }
+#       ]
+#       namespaceSelector = {
+#         matchNames = ["kube-system"]
+#       }
+#     }
+#   }
+# }
+
+# ─── ServiceMonitor for kubelet (node metrics) ───
+# Disabled: CRDs may not be installed during destroy
+# resource "kubernetes_manifest" "kubelet_servicemonitor" {
+#   manifest = {
+#     apiVersion = "monitoring.coreos.com/v1"
+#     kind       = "ServiceMonitor"
+#     metadata = {
+#       name      = "kubelet"
+#       namespace = var.namespace
+#       labels = {
+#         "release" = "kube-prometheus-stack"
+#       }
+#     }
+#     spec = {
+#       selector = {
+#         matchLabels = {
+#           "k8s-app" = "kubelet"
+#         }
+#       }
+#       endpoints = [
+#         {
+#           port   = "https-metrics"
+#           scheme = "https"
+#           tlsConfig = {
+#             insecureSkipVerify = true
+#           }
+#           interval = "30s"
+#         }
+#       ]
+#       namespaceSelector = {
+#         matchNames = ["kube-system"]
+#       }
+#     }
+#   }
+# }

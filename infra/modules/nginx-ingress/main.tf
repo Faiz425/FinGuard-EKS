@@ -53,7 +53,9 @@ resource "helm_release" "aws_load_balancer_controller" {
   timeout         = 300
   wait_for_jobs   = true
   cleanup_on_fail = true
-  force_update    = true
+  # force_update removed to prevent recreate issues
+  # reuse_values helps adopt existing release
+  reuse_values    = true
 
   # Use pre-created ServiceAccount with IRSA
   set {
@@ -111,10 +113,13 @@ resource "helm_release" "aws_load_balancer_controller" {
     value = "100Mi"
   }
 
-  # Disable ingressClass creation (we'll create it manually)
+  # Disable IngressClass resource creation - pass as single JSON object to avoid dotted-key merge issues
   set {
-    name  = "ingressClass.enabled"
-    value = "false"
+    name  = "ingressClass"
+    value = jsonencode({
+      enabled = false
+      name    = "alb"
+    })
   }
 
   depends_on = [kubernetes_service_account.aws_load_balancer_controller]

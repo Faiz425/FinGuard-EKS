@@ -1,0 +1,264 @@
+name: Pipeline 1 - Terraform CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - '.github/workflows/pipeline1-terraform.yaml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - '.github/workflows/pipeline1-terraform.yaml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - staging
+      action:
+        description: 'Terraform action'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+env:
+  AWS_REGION: eu-west-2
+  TF_VERSION: 1.9.5
+
+jobs:
+  # =========================================================================
+  # JOB 1: Terraform Format & Validate
+  # =========================================================================
+  tf-format-validate:
+    name: Format & Validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Format Check
+        run: |
+          cd infra
+          terraform fmt -check -recursive -diff
+
+      - name: Terraform Init (per environment)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform init -backend-config=backend.hcl || terraform init
+
+      - name: Terraform Validate
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform validate
+
+  # =========================================================================
+  # JOB 2: Checkov Security Scan
+  # =========================================================================
+  tf-security-scan:
+    name: Checkov Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Checkov
+        run: |
+          pip install --no-cache-dir checkov==3.2.20
+
+      - name: Run Checkov on Terraform
+        run: |
+          checkov -d infra/ --framework terraform \
+            --check CKV_AWS_18,CKV_AWS_21,CKV_AWS_23,CKV_AWS_27,CKV_AWS_30,CKV_AWS_31,CKV_AWS_35,CKV_AWS_36,CKV_AWS_37,CKV_AWS_41,CKV_AWS_42,CKV_AWS_43,CKV_AWS_44,CKV_AWS_45,CKV_AWS_46,CKV_AWS_47,CKV_AWS_48,CKV_AWS_49,CKV_AWS_50,CKV_AWS_51,CKV_AWS_52,CKV_AWS_53,CKV_AWS_54,CKV_AWS_55,CKV_AWS_56,CKV_AWS_57,CKV_AWS_58,CKV_AWS_59,CKV_AWS_60,CKV_AWS_61,CKV_AWS_62,CKV_AWS_63,CKV_AWS_64,CKV_AWS_65,CKV_AWS_66,CKV_AWS_67,CKV_AWS_68,CKV_AWS_69,CKV_AWS_70,CKV_AWS_71,CKV_AWS_72,CKV_AWS_73,CKV_AWS_74,CKV_AWS_75,CKV_AWS_76,CKV_AWS_77,CKV_AWS_78,CKV_AWS_79,CKV_AWS_80,CKV_AWS_81,CKV_AWS_82,CKV_AWS_83,CKV_AWS_84,CKV_AWS_85,CKV_AWS_86,CKV_AWS_87,CKV_AWS_88,CKV_AWS_89,CKV_AWS_90,CKV_AWS_91,CKV_AWS_92,CKV_AWS_93,CKV_AWS_94,CKV_AWS_95,CKV_AWS_96,CKV_AWS_97,CKV_AWS_98,CKV_AWS_99,CKV_AWS_100,CKV_AWS_101,CKV_AWS_102,CKV_AWS_103,CKV_AWS_104,CKV_AWS_105,CKV_AWS_106,CKV_AWS_107,CKV_AWS_108,CKV_AWS_109,CKV_AWS_110,CKV_AWS_111,CKV_AWS_112,CKV_AWS_113,CKV_AWS_114,CKV_AWS_115,CKV_AWS_116,CKV_AWS_117,CKV_AWS_118,CKV_AWS_119,CKV_AWS_120,CKV_AWS_121,CKV_AWS_122,CKV_AWS_123,CKV_AWS_124,CKV_AWS_125,CKV_AWS_126,CKV_AWS_127,CKV_AWS_128,CKV_AWS_129,CKV_AWS_130,CKV_AWS_131,CKV_AWS_132,CKV_AWS_133,CKV_AWS_134,CKV_AWS_135,CKV_AWS_136,CKV_AWS_137,CKV_AWS_138,CKV_AWS_139,CKV_AWS_140,CKV_AWS_141,CKV_AWS_142,CKV_AWS_143,CKV_AWS_144,CKV_AWS_145,CKV_AWS_146,CKV_AWS_147,CKV_AWS_148,CKV_AWS_149,CKV_AWS_150,CKV_AWS_151,CKV_AWS_152,CKV_AWS_153,CKV_AWS_154,CKV_AWS_155,CKV_AWS_156,CKV_AWS_157,CKV_AWS_158,CKV_AWS_159,CKV_AWS_160,CKV_AWS_161,CKV_AWS_162,CKV_AWS_163,CKV_AWS_164,CKV_AWS_165,CKV_AWS_166,CKV_AWS_167,CKV_AWS_168,CKV_AWS_169,CKV_AWS_170,CKV_AWS_171,CKV_AWS_172,CKV_AWS_173,CKV_AWS_174,CKV_AWS_175,CKV_AWS_176,CKV_AWS_177,CKV_AWS_178,CKV_AWS_179,CKV_AWS_180,CKV_AWS_181,CKV_AWS_182,CKV_AWS_183,CKV_AWS_184,CKV_AWS_185,CKV_AWS_186,CKV_AWS_187,CKV_AWS_188,CKV_AWS_189,CKV_AWS_190,CKV_AWS_191,CKV_AWS_192,CKV_AWS_193,CKV_AWS_194,CKV_AWS_195,CKV_AWS_196,CKV_AWS_197,CKV_AWS_198,CKV_AWS_199,CKV_AWS_200 \
+            --compact --quiet --output json --output-file checkov-results.json || true
+
+      - name: Upload Checkov Results
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-results
+          path: checkov-results.json
+          retention-days: 7
+
+      - name: Checkov Summary
+        run: |
+          if [ -f checkov-results.json ]; then
+            PASSED=$(jq '.summary.passed' checkov-results.json)
+            FAILED=$(jq '.summary.failed' checkov-results.json)
+            SKIPPED=$(jq '.summary.skipped' checkov-results.json)
+            echo "Checkov Results: ✅ Passed: $PASSED | ❌ Failed: $FAILED | ⏭️ Skipped: $SKIPPED"
+            if [ "$FAILED" -gt 0 ]; then
+              echo "::warning::Checkov found $FAILED failed checks"
+              jq -r '.results.failed_checks[] | "\(.file_path):\(.file_line_range[0]) - \(.check_name) - \(.check_id)"' checkov-results.json | head -20
+            fi
+          fi
+
+  # =========================================================================
+  # JOB 3: Terraform Plan
+  # =========================================================================
+  tf-plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [tf-format-validate, tf-security-scan]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      plan_file: ${{ steps.plan.outputs.plan_file }}
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-plan
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Init
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform init
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform plan -out=tfplan -no-color
+          echo "plan_file=tfplan" >> $GITHUB_OUTPUT
+          # Check if there are changes
+          if terraform show -json tfplan | jq -e '.resource_changes[] | select(.change.actions[] | contains("create") or contains("update") or contains("delete"))' > /dev/null; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Upload Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.event.inputs.environment || 'dev' }}
+          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/tfplan
+          retention-days: 7
+
+      - name: Comment PR with Plan Summary
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const planOutput = fs.readFileSync('infra/envs/${{ github.event.inputs.environment || 'dev' }}/tfplan', 'utf8');
+            // Note: binary plan file, would need terraform show for readable output
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '## Terraform Plan Summary\n\nPlan generated for environment: `${{ github.event.inputs.environment || 'dev' }}`.\n\nChanges detected: `${{ steps.plan.outputs.has_changes }}`\n\nRun `terraform show` on the plan artifact for details.'
+            })
+
+  # =========================================================================
+  # JOB 4: Terraform Apply (Manual Approval)
+  # =========================================================================
+  tf-apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: tf-plan
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply'
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-apply
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Download Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-${{ github.event.inputs.environment || 'dev' }}
+          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}
+
+      - name: Terraform Apply
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform apply -auto-approve tfplan
+
+      - name: Verify Deployment
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform output
+
+  # =========================================================================
+  # JOB 5: Terraform Destroy (Manual Approval)
+  # =========================================================================
+  tf-destroy:
+    name: Terraform Destroy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: tf-plan
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy'
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-destroy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Init
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform init
+
+      - name: Terraform Destroy
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          terraform destroy -auto-approve

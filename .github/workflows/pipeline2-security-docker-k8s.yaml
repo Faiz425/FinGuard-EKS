@@ -1,0 +1,280 @@
+name: Pipeline 2 - Security, Docker & Kubernetes Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'k8s/**'
+      - '.github/workflows/pipeline2-security-docker-k8s.yaml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'k8s/**'
+      - '.github/workflows/pipeline2-security-docker-k8s.yaml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - staging
+      image_tag:
+        description: 'Docker image tag (optional, defaults to git sha)'
+        required: false
+        type: string
+
+# Permissions for OIDC and ECR
+permissions:
+  id-token: write
+  contents: read
+  attestations: write
+  security-events: write  # For SARIF upload
+
+env:
+  AWS_REGION: eu-west-2
+  ECR_REGISTRY: 113462084471.dkr.ecr.eu-west-2.amazonaws.com
+  CLUSTER_NAME: finguard-dev
+  K8S_NAMESPACE: finguard
+
+jobs:
+  # =========================================================================
+  # JOB 1: Code Quality & Security Scans (runs first, fast feedback)
+  # =========================================================================
+  security-scans:
+    name: Security Scans (Checkov + Trivy FS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      checkov_passed: ${{ steps.checkov.outcome == 'success' }}
+      trivy_fs_passed: ${{ steps.trivy_fs.outcome == 'success' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Checkov
+        run: |
+          pip install --no-cache-dir checkov==3.2.20
+
+      - name: Run Checkov (Terraform + Kubernetes)
+        id: checkov
+        run: |
+          checkov -d infra/ --framework terraform --compact --quiet
+          checkov -d k8s/ --framework kubernetes --compact --quiet
+        continue-on-error: false
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update && sudo apt-get install -y wget
+          wget -qO- https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
+          echo "deb https://aquasecurity.github.io/trivy-repo/deb stable main" | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update && sudo apt-get install -y trivy
+
+      - name: Run Trivy Filesystem Scan
+        id: trivy_fs
+        run: |
+          trivy fs --exit-code 1 --severity HIGH,CRITICAL --no-progress .
+
+      - name: Upload Checkov SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: checkov-results.sarif
+          category: checkov
+
+  # =========================================================================
+  # JOB 2: Docker Build, Scan & Push to ECR
+  # =========================================================================
+  docker-build-push:
+    name: Docker Build, Scan & Push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: security-scans
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      image_digest: ${{ steps.push.outputs.digest }}
+      image_tag: ${{ steps.meta.outputs.tags }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-ecr-push
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ECR_REGISTRY }}/finguard/app
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=${{ github.event.inputs.image_tag || github.sha }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          push: false  # Push after scan
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+          load: true
+
+      - name: Run Trivy Image Scan (Local image)
+        id: trivy_image
+        run: |
+          trivy image --exit-code 1 --severity HIGH,CRITICAL --no-progress ${{ steps.meta.outputs.tags }}
+
+      - name: Push to ECR
+        id: push
+        if: success()
+        run: |
+          for tag in ${{ steps.meta.outputs.tags }}; do
+            docker tag ${{ steps.meta.outputs.tags }} "$tag"
+            docker push "$tag"
+          done
+          # Get digest of the pushed image
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' ${{ steps.meta.outputs.tags }} | cut -d'@' -f2)
+          echo "digest=$DIGEST" >> $GITHUB_OUTPUT
+
+      - name: Sign image (cosign keyless)
+        if: success() && github.event_name == 'push'
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.2.4'
+
+      - name: Sign with cosign
+        if: success() && github.event_name == 'push'
+        run: |
+          cosign sign --yes ${{ steps.meta.outputs.tags }}
+
+  # =========================================================================
+  # JOB 3: Kubernetes Deploy to EKS
+  # =========================================================================
+  k8s-deploy:
+    name: Deploy to EKS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: docker-build-push
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install kustomize
+        run: |
+          curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+          sudo mv kustomize /usr/local/bin/
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
+
+      - name: Verify cluster access
+        run: |
+          kubectl version --client
+          kubectl get nodes
+
+      - name: Set image tag for kustomize
+        run: |
+          IMAGE_TAG="${{ needs.docker-build-push.outputs.image_tag }}"
+          # Extract just the tag part (after the last :)
+          TAG="${IMAGE_TAG##*:}"
+          echo "IMAGE_TAG=$TAG" >> $GITHUB_ENV
+
+      - name: Render kustomize manifests
+        run: |
+          cd k8s/base
+          kustomize edit set image finguard/app=${{ env.ECR_REGISTRY }}/finguard/app:${{ env.IMAGE_TAG }}
+          kustomize build . > /tmp/finguard-manifests.yaml
+          cat /tmp/finguard-manifests.yaml
+
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f /tmp/finguard-manifests.yaml
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/finguard -n ${{ env.K8S_NAMESPACE }} --timeout=300s
+
+      - name: Verify deployment
+        run: |
+          kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
+          kubectl get svc -n ${{ env.K8S_NAMESPACE }}
+          kubectl get ingress -n ${{ env.K8S_NAMESPACE }}
+
+      - name: Health check
+        run: |
+          # Port-forward and test health endpoint
+          kubectl port-forward -n ${{ env.K8S_NAMESPACE }} svc/finguard 8080:80 &
+          PORT_FORWARD_PID=$!
+          sleep 5
+          curl -f http://localhost:8080/health || exit 1
+          kill $PORT_FORWARD_PID
+
+  # =========================================================================
+  # JOB 4: Post-deployment verification & notification
+  # =========================================================================
+  post-deploy:
+    name: Post-Deploy Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [k8s-deploy]
+    if: always()
+    steps:
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
+
+      - name: Deployment summary
+        if: success()
+        run: |
+          echo "✅ Deployment successful!"
+          echo "Environment: ${{ github.event.inputs.environment || 'dev' }}"
+          echo "Image: ${{ needs.docker-build-push.outputs.image_tag }}"
+          echo "Digest: ${{ needs.docker-build-push.outputs.image_digest }}"
+          kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
+
+      - name: Deployment failed
+        if: failure()
+        run: |
+          echo "❌ Deployment failed!"
+          kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
+          kubectl describe pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
+          exit 1

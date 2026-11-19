@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: finguard
+  namespace: finguard
+  labels:
+    app.kubernetes.io/name: finguard
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: finguard
+  annotations:
+    # Use the NGINX ingress controller (community version)
+    kubernetes.io/ingress.class: nginx
+    # Enable rewrite for root path
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    # Health check
+    nginx.ingress.kubernetes.io/health-check-path: "/health"
+spec:
+  rules:
+    - host: finguard.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: finguard
+                port:
+                  number: 80
+  # TLS can be added later with CertManager
+  # tls:
+  #   - hosts:
+  #       - finguard.local
+  #     secretName: finguard-tls

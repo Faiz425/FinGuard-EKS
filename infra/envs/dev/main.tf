@@ -72,7 +72,7 @@ module "vpc" {
 module "eks" {
   source                        = "../../modules/eks"
   cluster_name                  = "finguard-dev"
-  cluster_version               = "1.30"
+  cluster_version               = "1.31"
   vpc_id                        = module.vpc.vpc_id
   private_subnet_ids            = module.vpc.private_subnet_ids
   public_subnet_ids             = module.vpc.public_subnet_ids
@@ -166,4 +166,30 @@ output "cluster_endpoint" {
 
 output "cluster_name" {
   value = module.eks.cluster_id
+}
+
+# GitHub Actions OIDC Role ARNs (for CI/CD pipelines)
+output "github_actions_tf_plan_role_arn" {
+  description = "GitHub Actions role ARN for Terraform plan"
+  value       = module.iam.github_actions_tf_plan_role_arn
+}
+
+output "github_actions_tf_apply_role_arn" {
+  description = "GitHub Actions role ARN for Terraform apply"
+  value       = module.iam.github_actions_tf_apply_role_arn
+}
+
+output "github_actions_tf_destroy_role_arn" {
+  description = "GitHub Actions role ARN for Terraform destroy"
+  value       = module.iam.github_actions_tf_destroy_role_arn
+}
+
+output "github_actions_ecr_push_role_arn" {
+  description = "GitHub Actions role ARN for ECR push"
+  value       = module.iam.github_actions_ecr_push_role_arn
+}
+
+output "github_actions_eks_deploy_role_arn" {
+  description = "GitHub Actions role ARN for EKS deploy"
+  value       = module.iam.github_actions_eks_deploy_role_arn
 }

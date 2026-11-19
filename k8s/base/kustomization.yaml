@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: finguard
+
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+commonLabels:
+  app.kubernetes.io/name: finguard
+  app.kubernetes.io/part-of: finguard
+  app.kubernetes.io/managed-by: github-actions
+
+# Image tag will be substituted by CI/CD
+images:
+  - name: finguard/app
+    newTag: latest
+
+# ConfigMap for environment-specific config (optional)
+# configMapGenerator:
+#   - name: finguard-config
+#     literals:
+#       - ENVIRONMENT=dev

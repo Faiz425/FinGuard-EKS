@@ -321,13 +321,10 @@ resource "aws_iam_role_policy" "trivy_scanner" {
   })
 }
 
-# ─── GitHub Actions OIDC Role (for Terraform automation) ───
-resource "aws_iam_role" "github_actions" {
-  name               = "${var.project_name}-${var.environment}-github-actions"
-  description        = "Role for GitHub Actions to run Terraform"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
-  tags               = local.common_tags
-}
+# =========================================================================
+# GITHUB ACTIONS OIDC ROLES (for CI/CD pipelines)
+# These use GitHub's OIDC provider, not EKS OIDC
+# =========================================================================
 
 data "aws_iam_policy_document" "github_actions_trust" {
   statement {
@@ -337,55 +334,225 @@ data "aws_iam_policy_document" "github_actions_trust" {
       identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"]
     }
     actions = ["sts:AssumeRoleWithWebIdentity"]
+
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values   = ["repo:faiz425/EKS-Project:*"]
     }
   }
 }
 
-resource "aws_iam_role_policy" "github_actions" {
-  role = aws_iam_role.github_actions.name
+# Terraform Plan Role - Read-only planning permissions
+resource "aws_iam_role" "github_actions_tf_plan" {
+  name               = "${var.project_name}-${var.environment}-github-actions-tf-plan"
+  description        = "GitHub Actions role for Terraform plan"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.common_tags
+}
+
+resource "aws_iam_role_policy" "github_actions_tf_plan" {
+  role = aws_iam_role.github_actions_tf_plan.name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
-          "s3:ListBucket",
+        Effect = "Allow"
+        Action = [
+          "ec2:Describe*",
+          "elasticloadbalancing:Describe*",
+          "ecr:Describe*",
+          "ecr:GetAuthorizationToken",
+          "ecr:ListImages",
+          "eks:DescribeCluster",
+          "eks:ListClusters",
+          "iam:GetRole",
+          "iam:ListRoles",
+          "iam:GetRolePolicy",
+          "iam:ListRolePolicies",
+          "iam:GetPolicy",
+          "iam:ListPolicies",
+          "iam:SimulatePrincipalPolicy",
+          "kms:DescribeKey",
+          "kms:ListKeys",
+          "route53:ListHostedZones",
+          "route53:ListResourceRecordSets",
           "s3:GetObject",
-          "s3:PutObject",
-          "s3:DeleteObject"
+          "s3:ListBucket",
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath",
+          "sts:GetCallerIdentity"
         ]
-        Resource = [
-          "arn:aws:s3:::finguard-terraform-state-113462084471",
-          "arn:aws:s3:::finguard-terraform-state-113462084471/*"
-        ]
-      },
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Terraform Apply Role - Full infrastructure management
+resource "aws_iam_role" "github_actions_tf_apply" {
+  name               = "${var.project_name}-${var.environment}-github-actions-tf-apply"
+  description        = "GitHub Actions role for Terraform apply"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.common_tags
+}
+
+resource "aws_iam_role_policy" "github_actions_tf_apply" {
+  role = aws_iam_role.github_actions_tf_apply.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
-          "dynamodb:GetItem",
-          "dynamodb:PutItem",
-          "dynamodb:DeleteItem"
-        ]
-        Resource = "arn:aws:dynamodb:eu-west-2:113462084471:table/terraform-locks"
-      },
-      {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "ec2:*",
+          "elasticloadbalancing:*",
+          "autoscaling:*",
+          "ecr:*",
           "eks:*",
           "iam:*",
-          "ecr:*",
-          "elasticloadbalancing:*",
-          "route53:*",
-          "acm:*",
-          "cloudwatch:*",
-          "logs:*",
           "kms:*",
-          "sts:*"
+          "route53:*",
+          "s3:*",
+          "ssm:*",
+          "cloudformation:*",
+          "logs:*",
+          "events:*",
+          "sns:*",
+          "sqs:*",
+          "kinesis:*",
+          "dynamodb:*",
+          "rds:*",
+          "elasticache:*",
+          "secretsmanager:*",
+          "acm:*",
+          "shield:*",
+          "wafv2:*",
+          "globalaccelerator:*",
+          "sts:GetCallerIdentity"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Terraform Destroy Role - Same as apply but separate for least privilege
+resource "aws_iam_role" "github_actions_tf_destroy" {
+  name               = "${var.project_name}-${var.environment}-github-actions-tf-destroy"
+  description        = "GitHub Actions role for Terraform destroy"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.common_tags
+}
+
+resource "aws_iam_role_policy" "github_actions_tf_destroy" {
+  role = aws_iam_role.github_actions_tf_destroy.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ec2:*",
+          "elasticloadbalancing:*",
+          "autoscaling:*",
+          "ecr:*",
+          "eks:*",
+          "iam:*",
+          "kms:*",
+          "route53:*",
+          "s3:*",
+          "ssm:*",
+          "cloudformation:*",
+          "logs:*",
+          "events:*",
+          "sns:*",
+          "sqs:*",
+          "kinesis:*",
+          "dynamodb:*",
+          "rds:*",
+          "elasticache:*",
+          "secretsmanager:*",
+          "acm:*",
+          "shield:*",
+          "wafv2:*",
+          "globalaccelerator:*",
+          "sts:GetCallerIdentity"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# ECR Push Role - For Docker image pushes
+resource "aws_iam_role" "github_actions_ecr_push" {
+  name               = "${var.project_name}-${var.environment}-github-actions-ecr-push"
+  description        = "GitHub Actions role for ECR image push"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.common_tags
+}
+
+resource "aws_iam_role_policy" "github_actions_ecr_push" {
+  role = aws_iam_role.github_actions_ecr_push.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ecr:GetAuthorizationToken",
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:CompleteLayerUpload",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:DescribeImages",
+          "ecr:DescribeRepositories",
+          "ecr:ListImages",
+          "ecr:ListTagsForResource",
+          "ecr:TagResource",
+          "ecr:UntagResource"
+        ]
+        Resource = [
+          "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}/*"
+        ]
+      }
+    ]
+  })
+}
+
+# EKS Deploy Role - For kubectl/helm deployments
+resource "aws_iam_role" "github_actions_eks_deploy" {
+  name               = "${var.project_name}-${var.environment}-github-actions-eks-deploy"
+  description        = "GitHub Actions role for EKS deployment"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.common_tags
+}
+
+resource "aws_iam_role_policy" "github_actions_eks_deploy" {
+  role = aws_iam_role.github_actions_eks_deploy.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "eks:DescribeCluster",
+          "eks:ListClusters",
+          "eks:AccessKubernetesApi",
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ecr:GetAuthorizationToken",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:DescribeImages",
+          "ecr:DescribeRepositories",
+          "ecr:ListImages",
+          "sts:GetCallerIdentity"
         ]
         Resource = "*"
       }

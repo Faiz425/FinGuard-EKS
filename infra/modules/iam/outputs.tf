@@ -50,8 +50,28 @@ output "oidc_provider_arn" {
   value       = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${replace(var.cluster_oidc_issuer_url, "https://", "")}"
 }
 
-output "github_actions_role_arn" {
-  description = "IRSA role ARN for GitHub Actions Terraform automation"
-  value       = aws_iam_role.github_actions.arn
+# GitHub Actions OIDC Roles
+output "github_actions_tf_plan_role_arn" {
+  description = "GitHub Actions role ARN for Terraform plan"
+  value       = aws_iam_role.github_actions_tf_plan.arn
 }
 
+output "github_actions_tf_apply_role_arn" {
+  description = "GitHub Actions role ARN for Terraform apply"
+  value       = aws_iam_role.github_actions_tf_apply.arn
+}
+
+output "github_actions_tf_destroy_role_arn" {
+  description = "GitHub Actions role ARN for Terraform destroy"
+  value       = aws_iam_role.github_actions_tf_destroy.arn
+}
+
+output "github_actions_ecr_push_role_arn" {
+  description = "GitHub Actions role ARN for ECR push"
+  value       = aws_iam_role.github_actions_ecr_push.arn
+}
+
+output "github_actions_eks_deploy_role_arn" {
+  description = "GitHub Actions role ARN for EKS deploy"
+  value       = aws_iam_role.github_actions_eks_deploy.arn
+}
