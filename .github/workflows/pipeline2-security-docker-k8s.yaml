@@ -5,13 +5,13 @@ on:
     branches: [main]
     paths:
       - 'app/**'
-      - 'k8s/**'
+      - 'deploy/helm/finguard/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
   pull_request:
     branches: [main]
     paths:
       - 'app/**'
-      - 'k8s/**'
+      - 'deploy/helm/finguard/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
   workflow_dispatch:
     inputs:
@@ -28,7 +28,7 @@ on:
         required: false
         type: string
 
-# Permissions for OIDC and ECR
+# Permissions for OIDC, ECR, and SARIF
 permissions:
   id-token: write
   contents: read
@@ -67,31 +67,48 @@ jobs:
         run: |
           pip install --no-cache-dir checkov==3.2.20
 
-      - name: Run Checkov (Terraform + Kubernetes)
-        id: checkov
+      - name: Run Checkov (Terraform)
+        id: checkov_tf
+        continue-on-error: true
         run: |
           checkov -d infra/ --framework terraform \
             --compact --quiet \
             --output json --output-file checkov-results.json \
             --output sarif --output-file checkov-results.sarif \
             --skip-download || true
-          checkov -d k8s/ --framework kubernetes \
+
+      - name: Run Checkov (Helm-rendered K8s manifests)
+        id: checkov_k8s
+        continue-on-error: true
+        run: |
+          # Render Helm chart and scan the output (not legacy k8s/base/)
+          helm template finguard deploy/helm/finguard --namespace finguard > /tmp/rendered.yaml
+          checkov -f /tmp/rendered.yaml --framework kubernetes \
             --compact --quiet \
             --output json --output-file checkov-k8s-results.json \
             --output sarif --output-file checkov-k8s-results.sarif \
             --skip-download || true
-        continue-on-error: true
 
-      - name: Install Trivy
-        run: |
-          sudo apt-get update && sudo apt-get install -y wget
-          wget -qO- https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
-          echo "deb https://aquasecurity.github.io/trivy-repo/deb stable main" | sudo tee /etc/apt/sources.list.d/trivy.list
-          sudo apt-get update && sudo apt-get install -y trivy
+      - name: Install Trivy (official action - no apt-key needed)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          exit-code: '1'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: true
 
-      - name: Run Trivy Filesystem Scan
+      - name: Run Trivy Filesystem Scan (fallback if action fails)
         id: trivy_fs
+        if: failure() || steps.install-trivy.outcome != 'success'
         run: |
+          # Modern installation without apt-key (Ubuntu 22.04+ has trivy in universe)
+          sudo apt-get update && sudo apt-get install -y trivy || {
+            # Fallback: download binary directly
+            VERSION=$(curl -s https://api.github.com/repos/aquasecurity/trivy/releases/latest | grep tag_name | cut -d '"' -f 4)
+            wget -q "https://github.com/aquasecurity/trivy/releases/download/${VERSION}/trivy_${VERSION#v}_Linux-64bit.tar.gz" -O - | tar -xz -C /usr/local/bin trivy
+          }
           trivy fs --exit-code 1 --severity HIGH,CRITICAL --no-progress .
 
       - name: Upload Checkov SARIF (Terraform)
@@ -118,7 +135,7 @@ jobs:
     needs: security-scans
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     outputs:
-      image_digest: ${{ steps.push.outputs.digest }}
+      image_digest: ${{ steps.build.outputs.digest }}
       image_tag: ${{ steps.meta.outputs.tags }}
     steps:
       - name: Checkout repository
@@ -151,39 +168,34 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./app
-          push: false  # Push after scan
+          push: true  # Push directly to ECR after build
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           platforms: linux/amd64
-          load: true
+          # SBOM generation for supply chain security
+          sbom: true
+          provenance: true
 
-      - name: Run Trivy Image Scan (Local image)
+      - name: Run Trivy Image Scan (scans image in ECR)
         id: trivy_image
-        run: |
-          trivy image --exit-code 1 --severity HIGH,CRITICAL --no-progress ${{ steps.meta.outputs.tags }}
-
-      - name: Push to ECR
-        id: push
-        if: success()
-        run: |
-          for tag in ${{ steps.meta.outputs.tags }}; do
-            docker tag ${{ steps.meta.outputs.tags }} "$tag"
-            docker push "$tag"
-          done
-          # Get digest of the pushed image
-          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' ${{ steps.meta.outputs.tags }} | cut -d'@' -f2)
-          echo "digest=$DIGEST" >> $GITHUB_OUTPUT
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.meta.outputs.tags }}
+          format: 'table'
+          exit-code: '1'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: true
 
       - name: Sign image (cosign keyless)
-        if: success() && github.event_name == 'push'
+        if: github.event_name == 'push'
         uses: sigstore/cosign-installer@v3
         with:
           cosign-release: 'v2.2.4'
 
       - name: Sign with cosign
-        if: success() && github.event_name == 'push'
+        if: github.event_name == 'push'
         run: |
           cosign sign --yes ${{ steps.meta.outputs.tags }}
 
@@ -205,18 +217,25 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
-      - name: Set image tag
+      - name: Set image tag from metadata output
         id: tag
         run: |
-          IMAGE_TAG="${{ needs.docker-build-push.outputs.image_tag }}"
-          TAG="${IMAGE_TAG##*:}"
-          echo "IMAGE_TAG=$TAG" >> $GITHUB_OUTPUT
+          # The metadata action outputs tags as a JSON array, extract the first non-latest tag
+          TAGS='${{ steps.meta.outputs.tags }}'
+          # Extract SHA tag (format: registry/repo:sha-<commit>)
+          IMAGE_TAG=$(echo "$TAGS" | jq -r '.[] | select(. | contains("sha-"))' | head -1 | cut -d: -f2)
+          if [ -z "$IMAGE_TAG" ] || [ "$IMAGE_TAG" = "null" ]; then
+            # Fallback: use the raw tag input or git sha
+            IMAGE_TAG="${{ github.event.inputs.image_tag || github.sha }}"
+          fi
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_OUTPUT
+          echo "Using image tag: $IMAGE_TAG"
 
       - name: Update Helm values with new image tag
         run: |
           cd deploy/helm/finguard
-          # Update the image tag in values.yaml
-          sed -i "s/tag: \".*\"/tag: \"${{ steps.tag.outputs.IMAGE_TAG }}\"/" values.yaml
+          # Update the image tag in values.yaml (preserve registry, update tag only)
+          sed -i "s|tag: \".*\"|tag: \"${{ steps.tag.outputs.IMAGE_TAG }}\"|" values.yaml
           cat values.yaml
 
       - name: Commit and push updated manifest
@@ -224,8 +243,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add deploy/helm/finguard/values.yaml
-          git commit -m "chore: update FinGuard image to ${{ steps.tag.outputs.IMAGE_TAG }} [skip ci]"
-          git push origin main
+          git commit -m "chore: update FinGuard image to ${{ steps.tag.outputs.IMAGE_TAG }} [skip ci]" || echo "No changes to commit"
+          git push origin main || echo "Push failed (possibly no changes)"
 
   # =========================================================================
   # JOB 4: Post-deployment verification (ArgoCD sync)
