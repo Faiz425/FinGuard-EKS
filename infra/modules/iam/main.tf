@@ -10,15 +10,15 @@ locals {
 
   # Service account namespaces and names
   service_accounts = {
-    nginx_ingress   = { namespace = "ingress-nginx", name = "ingress-nginx" }
-    prometheus      = { namespace = "monitoring", name = "prometheus" }
-    grafana         = { namespace = "monitoring", name = "grafana" }
-    falco           = { namespace = "falco", name = "falco" }
-    kyverno         = { namespace = "kyverno", name = "kyverno" }
-    cert_manager    = { namespace = "cert-manager", name = "cert-manager" }
-    external_dns    = { namespace = "external-dns", name = "external-dns" }
-    trivy_scanner   = { namespace = "trivy-system", name = "trivy-scanner" }
-    ebs_csi_driver  = { namespace = "kube-system", name = "ebs-csi-controller-sa" }
+    nginx_ingress  = { namespace = "ingress-nginx", name = "ingress-nginx" }
+    prometheus     = { namespace = "monitoring", name = "prometheus" }
+    grafana        = { namespace = "monitoring", name = "grafana" }
+    falco          = { namespace = "falco", name = "falco" }
+    kyverno        = { namespace = "kyverno", name = "kyverno" }
+    cert_manager   = { namespace = "cert-manager", name = "cert-manager" }
+    external_dns   = { namespace = "external-dns", name = "external-dns" }
+    trivy_scanner  = { namespace = "trivy-system", name = "trivy-scanner" }
+    ebs_csi_driver = { namespace = "kube-system", name = "ebs-csi-controller-sa" }
   }
 }
 

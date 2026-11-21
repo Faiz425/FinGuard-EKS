@@ -91,6 +91,7 @@ module "eks" {
   node_desired_size             = 1
   project_name                  = "finguard"
   environment                   = "dev"
+  ebs_csi_driver_role_arn       = module.iam.ebs_csi_driver_role_arn
 }
 
 # ─── IAM Module (IRSA roles) ───

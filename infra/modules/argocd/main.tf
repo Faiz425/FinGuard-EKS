@@ -65,11 +65,11 @@ resource "helm_release" "argocd" {
   }
   set {
     name  = "server.insecure"
-    value = "true"  # For dev - TLS handled by NGINX Ingress
+    value = "true" # For dev - TLS handled by NGINX Ingress
   }
   set {
     name  = "server.ingress.enabled"
-    value = "false"  # We'll use our own Ingress via NGINX
+    value = "false" # We'll use our own Ingress via NGINX
   }
   set {
     name  = "configs.cm.application.instanceLabelKey"

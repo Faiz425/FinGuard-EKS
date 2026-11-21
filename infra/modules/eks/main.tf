@@ -136,3 +136,73 @@ resource "aws_eks_node_group" "primary" {
     aws_iam_role_policy_attachment.cloudwatch_logs,
   ]
 }
+
+# ─── EKS Addons ───
+# EBS CSI Driver for gp3 PVC support (required by monitoring)
+resource "aws_eks_addon" "ebs_csi_driver" {
+  cluster_name  = aws_eks_cluster.main.name
+  addon_name    = "aws-ebs-csi-driver"
+  addon_version = "v1.31.0-eksbuild.1"
+
+  service_account_role_arn = var.ebs_csi_driver_role_arn
+
+  configuration_values = jsonencode({
+    serviceAccount = {
+      create = false
+      name   = "ebs-csi-controller-sa"
+    }
+  })
+
+  tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+
+  depends_on = [aws_eks_cluster.main]
+}
+
+# VPC CNI (managed by EKS, but can be configured)
+resource "aws_eks_addon" "vpc_cni" {
+  cluster_name  = aws_eks_cluster.main.name
+  addon_name    = "vpc-cni"
+  addon_version = "v1.16.4-eksbuild.1"
+
+  tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+
+  depends_on = [aws_eks_cluster.main]
+}
+
+# CoreDNS
+resource "aws_eks_addon" "coredns" {
+  cluster_name  = aws_eks_cluster.main.name
+  addon_name    = "coredns"
+  addon_version = "v1.11.1-eksbuild.12"
+
+  tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+
+  depends_on = [aws_eks_cluster.main]
+}
+
+# kube-proxy
+resource "aws_eks_addon" "kube_proxy" {
+  cluster_name  = aws_eks_cluster.main.name
+  addon_name    = "kube-proxy"
+  addon_version = "v1.31.0-eksbuild.1"
+
+  tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+
+  depends_on = [aws_eks_cluster.main]
+}

@@ -68,7 +68,7 @@ resource "helm_release" "cert_manager" {
   cleanup_on_fail = true
   atomic          = true
   reuse_values    = true
-  skip_crds       = false  # CertManager requires CRDs
+  skip_crds       = false # CertManager requires CRDs
 
   # Use pre-created ServiceAccount with IRSA
   set {
@@ -104,10 +104,10 @@ resource "helm_release" "cert_manager" {
     value = "128Mi"
   }
 
-  # Use ECR mirror for images to avoid Docker Hub rate limits
+  # Use ECR mirror for images to avoid Docker Hub/quay.io rate limits
   set {
     name  = "image.repository"
-    value = "quay.io/jetstack/cert-manager-controller"
+    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/jetstack/cert-manager-controller"
   }
   set {
     name  = "image.tag"
@@ -115,7 +115,7 @@ resource "helm_release" "cert_manager" {
   }
   set {
     name  = "webhook.image.repository"
-    value = "quay.io/jetstack/cert-manager-webhook"
+    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/jetstack/cert-manager-webhook"
   }
   set {
     name  = "webhook.image.tag"
@@ -123,7 +123,7 @@ resource "helm_release" "cert_manager" {
   }
   set {
     name  = "cainjector.image.repository"
-    value = "quay.io/jetstack/cert-manager-cainjector"
+    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/jetstack/cert-manager-cainjector"
   }
   set {
     name  = "cainjector.image.tag"

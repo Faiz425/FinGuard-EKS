@@ -81,3 +81,8 @@ variable "environment" {
   type        = string
   default     = "dev"
 }
+
+variable "ebs_csi_driver_role_arn" {
+  description = "IRSA role ARN for EBS CSI Driver addon"
+  type        = string
+}

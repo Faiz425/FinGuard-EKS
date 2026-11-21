@@ -24,11 +24,11 @@ resource "helm_release" "nginx_ingress" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout                 = 600
-  wait_for_jobs           = true
-  cleanup_on_fail         = true
-  force_update            = true
-  atomic                  = true
+  timeout                    = 600
+  wait_for_jobs              = true
+  cleanup_on_fail            = true
+  force_update               = true
+  atomic                     = true
   disable_openapi_validation = true
 
   # Controller configuration

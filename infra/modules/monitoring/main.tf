@@ -96,7 +96,7 @@ resource "helm_release" "kube_prometheus_stack" {
   cleanup_on_fail = true
   atomic          = true
   reuse_values    = true
-  skip_crds       = false  # Install CRDs for ServiceMonitor, PodMonitor, etc.
+  skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
   force_update    = false
 
   # ServiceAccount configuration - use pre-created IRSA accounts
@@ -144,7 +144,7 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
-    value = "gp3"  # Use gp3 for better price/performance
+    value = "gp3" # Use gp3 for better price/performance
   }
   set {
     name  = "prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues"
