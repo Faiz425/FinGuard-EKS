@@ -421,6 +421,48 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         ]
         Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
       },
+      # EKS Access Entry Management - cluster-scoped operations
+      {
+        Sid    = "EKSAccessEntryClusterManage"
+        Effect = "Allow"
+        Action = [
+          "eks:CreateAccessEntry",
+          "eks:ListAccessEntries"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # EKS Access Entry Management - access-entry-scoped operations
+      {
+        Sid    = "EKSAccessEntryManage"
+        Effect = "Allow"
+        Action = [
+          "eks:DeleteAccessEntry",
+          "eks:DescribeAccessEntry",
+          "eks:AssociateAccessPolicy",
+          "eks:DisassociateAccessPolicy",
+          "eks:ListAssociatedAccessPolicies"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:access-entry/finguard-dev/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # EKS Access Policies - no resource-level permissions supported
+      {
+        Sid    = "EKSAccessPoliciesList"
+        Effect = "Allow"
+        Action = [
+          "eks:ListAccessPolicies"
+        ]
+        Resource = "*"
+      },
       {
         Sid    = "EKSDescribe"
         Effect = "Allow"
