@@ -60,14 +60,22 @@ locals {
   # State bucket and key for Terraform backend
   state_bucket = "finguard-terraform-state-113462084471"
   state_key    = "envs/dev/terraform.tfstate"
+
+  # GitHub OIDC subject patterns
+  # Push to main branch
+  sub_main_push = "repo:${local.github_repo}:ref:refs/heads/main"
+  # Pull request to main
+  sub_pr_main = "repo:${local.github_repo}:pull_request"
+  # workflow_dispatch targeting 'dev' environment (exact environment subject)
+  sub_env_dev = "repo:${local.github_repo}:environment:dev"
 }
 
-# ─── Trust Policy for GitHub Actions OIDC Roles ───
-# Two separate statements for OR logic:
-# Statement 1: Push to main branch / PRs to main (no environment claim in token)
-# Statement 2: workflow_dispatch targeting 'dev' environment (has environment claim)
-data "aws_iam_policy_document" "github_actions_trust" {
-  # Statement 1: Push to main / PR to main
+# =========================================================================
+# ROLE-SPECIFIC TRUST POLICIES
+# =========================================================================
+
+# ─── tf-plan: Push to main, PR to main, workflow_dispatch (no environment) ───
+data "aws_iam_policy_document" "tf_plan_trust" {
   statement {
     effect = "Allow"
     principals {
@@ -79,10 +87,7 @@ data "aws_iam_policy_document" "github_actions_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "repo:${local.github_repo}:ref:refs/heads/main",
-        "repo:${local.github_repo}:pull_request"
-      ]
+      values   = [local.sub_main_push, local.sub_pr_main]
     }
 
     condition {
@@ -91,8 +96,10 @@ data "aws_iam_policy_document" "github_actions_trust" {
       values   = ["sts.amazonaws.com"]
     }
   }
+}
 
-  # Statement 2: workflow_dispatch to 'dev' environment
+# ─── tf-apply: ONLY workflow_dispatch with environment=dev ───
+data "aws_iam_policy_document" "tf_apply_trust" {
   statement {
     effect = "Allow"
     principals {
@@ -103,8 +110,8 @@ data "aws_iam_policy_document" "github_actions_trust" {
 
     condition {
       test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:environment"
-      values   = ["dev"]
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = [local.sub_env_dev]
     }
 
     condition {
@@ -112,21 +119,88 @@ data "aws_iam_policy_document" "github_actions_trust" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
+  }
+}
 
-    # Also restrict sub to the repo for defense in depth
+# ─── tf-destroy: ONLY workflow_dispatch with environment=dev ───
+data "aws_iam_policy_document" "tf_destroy_trust" {
+  statement {
+    effect = "Allow"
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc_provider_arn]
+    }
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${local.github_repo}:*"]
+      values   = [local.sub_env_dev]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
     }
   }
 }
 
-# ─── Terraform Plan Role - Read-only planning permissions ───
+# ─── ecr-push: Push to main, PR to main (no environment) ───
+data "aws_iam_policy_document" "ecr_push_trust" {
+  statement {
+    effect = "Allow"
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc_provider_arn]
+    }
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = [local.sub_main_push, local.sub_pr_main]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+  }
+}
+
+# ─── eks-deploy: Push to main, PR to main (no environment) ───
+data "aws_iam_policy_document" "eks_deploy_trust" {
+  statement {
+    effect = "Allow"
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc_provider_arn]
+    }
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = [local.sub_main_push, local.sub_pr_main]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+  }
+}
+
+# =========================================================================
+# TERRAFORM PLAN ROLE - Read-only planning permissions
+# =========================================================================
 resource "aws_iam_role" "github_actions_tf_plan" {
   name               = "finguard-dev-github-actions-tf-plan"
   description        = "GitHub Actions role for Terraform plan (read-only)"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  assume_role_policy = data.aws_iam_policy_document.tf_plan_trust.json
   tags               = local.common_tags
 }
 
@@ -142,7 +216,6 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "ec2:Describe*",
           "elasticloadbalancing:Describe*",
           "ecr:Describe*",
-          "ecr:GetAuthorizationToken",
           "ecr:ListImages",
           "eks:DescribeCluster",
           "eks:ListClusters",
@@ -165,7 +238,7 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
         Resource = "*"
       },
       {
-        Sid    = "ReadTerraformStateAndLock"
+        Sid    = "ReadTerraformState"
         Effect = "Allow"
         Action = [
           "s3:GetObject",
@@ -174,8 +247,19 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
         Resource = [
           "arn:aws:s3:::${local.state_bucket}",
           "arn:aws:s3:::${local.state_bucket}/${local.state_key}",
+          "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate"
+        ]
+      },
+      {
+        Sid    = "ManageTerraformLockFiles"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject"
+        ]
+        Resource = [
           "arn:aws:s3:::${local.state_bucket}/${local.state_key}.tflock",
-          "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate",
           "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate.tflock"
         ]
       }
@@ -183,11 +267,13 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
   })
 }
 
-# ─── Terraform Apply Role - Scoped to project resources ───
+# =========================================================================
+# TERRAFORM APPLY ROLE - Scoped to project resources with proper tag conditions
+# =========================================================================
 resource "aws_iam_role" "github_actions_tf_apply" {
   name               = "finguard-dev-github-actions-tf-apply"
   description        = "GitHub Actions role for Terraform apply (requires manual approval via 'dev' environment)"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  assume_role_policy = data.aws_iam_policy_document.tf_apply_trust.json
   tags               = local.common_tags
 }
 
@@ -196,81 +282,195 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      # VPC & Networking - separate create vs manage vs describe
       {
-        Sid    = "VPCAndNetworking"
+        Sid    = "VPCCreate"
         Effect = "Allow"
         Action = [
           "ec2:CreateVpc",
-          "ec2:DeleteVpc",
-          "ec2:ModifyVpcAttribute",
           "ec2:CreateSubnet",
-          "ec2:DeleteSubnet",
-          "ec2:ModifySubnetAttribute",
           "ec2:CreateInternetGateway",
-          "ec2:DeleteInternetGateway",
-          "ec2:AttachInternetGateway",
-          "ec2:DetachInternetGateway",
           "ec2:CreateRouteTable",
-          "ec2:DeleteRouteTable",
           "ec2:CreateRoute",
-          "ec2:DeleteRoute",
-          "ec2:ReplaceRoute",
-          "ec2:AssociateRouteTable",
-          "ec2:DisassociateRouteTable",
           "ec2:CreateSecurityGroup",
-          "ec2:DeleteSecurityGroup",
-          "ec2:AuthorizeSecurityGroupIngress",
-          "ec2:RevokeSecurityGroupIngress",
-          "ec2:AuthorizeSecurityGroupEgress",
-          "ec2:RevokeSecurityGroupEgress",
-          "ec2:CreateVpcEndpoint",
-          "ec2:DeleteVpcEndpoints",
-          "ec2:ModifyVpcEndpoint",
-          "ec2:Describe*"
+          "ec2:CreateVpcEndpoint"
         ]
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project" : "finguard"
+            "aws:RequestTag/Project" = "finguard"
           }
         }
       },
       {
-        Sid    = "EKSClusterAndNodeGroup"
+        Sid    = "VPCManage"
+        Effect = "Allow"
+        Action = [
+          "ec2:DeleteVpc",
+          "ec2:DeleteSubnet",
+          "ec2:DeleteInternetGateway",
+          "ec2:DeleteRouteTable",
+          "ec2:DeleteRoute",
+          "ec2:DeleteSecurityGroup",
+          "ec2:DeleteVpcEndpoints",
+          "ec2:ModifyVpcAttribute",
+          "ec2:ModifySubnetAttribute",
+          "ec2:AttachInternetGateway",
+          "ec2:DetachInternetGateway",
+          "ec2:ReplaceRoute",
+          "ec2:AssociateRouteTable",
+          "ec2:DisassociateRouteTable",
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupEgress",
+          "ec2:ModifyVpcEndpoint"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "VPCDescribe"
+        Effect = "Allow"
+        Action = [
+          "ec2:Describe*"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ELBCreate"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:CreateLoadBalancer",
+          "elasticloadbalancing:CreateListener",
+          "elasticloadbalancing:CreateTargetGroup"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "ELBManage"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:DeleteLoadBalancer",
+          "elasticloadbalancing:DeleteListener",
+          "elasticloadbalancing:DeleteTargetGroup",
+          "elasticloadbalancing:ModifyLoadBalancerAttributes",
+          "elasticloadbalancing:ModifyListener",
+          "elasticloadbalancing:ModifyTargetGroup",
+          "elasticloadbalancing:RegisterTargets",
+          "elasticloadbalancing:DeregisterTargets",
+          "elasticloadbalancing:Set*",
+          "elasticloadbalancing:AddTags",
+          "elasticloadbalancing:RemoveTags"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "ELBDescribe"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:Describe*"
+        ]
+        Resource = "*"
+      },
+
+      # EKS Cluster & Node Group
+      {
+        Sid    = "EKSCreate"
         Effect = "Allow"
         Action = [
           "eks:CreateCluster",
+          "eks:CreateNodegroup",
+          "eks:CreateAddon"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "EKSManage"
+        Effect = "Allow"
+        Action = [
           "eks:DeleteCluster",
+          "eks:DeleteNodegroup",
+          "eks:DeleteAddon",
           "eks:UpdateClusterConfig",
           "eks:UpdateClusterVersion",
-          "eks:CreateNodegroup",
-          "eks:DeleteNodegroup",
           "eks:UpdateNodegroupConfig",
           "eks:UpdateNodegroupVersion",
-          "eks:CreateAddon",
-          "eks:DeleteAddon",
           "eks:UpdateAddon",
           "eks:TagResource",
-          "eks:UntagResource",
-          "eks:Describe*",
-          "eks:List*"
+          "eks:UntagResource"
         ]
         Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
       },
       {
-        Sid    = "IAMRolesAndPoliciesForProject"
+        Sid    = "EKSDescribe"
+        Effect = "Allow"
+        Action = [
+          "eks:Describe*",
+          "eks:List*"
+        ]
+        Resource = "*"
+      },
+
+      # IAM Roles & Policies for Project
+      {
+        Sid    = "IAMCreate"
         Effect = "Allow"
         Action = [
           "iam:CreateRole",
+          "iam:CreatePolicy"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
+        ]
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "IAMManage"
+        Effect = "Allow"
+        Action = [
           "iam:DeleteRole",
+          "iam:DeletePolicy",
           "iam:PutRolePolicy",
           "iam:DeleteRolePolicy",
           "iam:AttachRolePolicy",
           "iam:DetachRolePolicy",
           "iam:TagRole",
-          "iam:UntagRole",
-          "iam:CreatePolicy",
-          "iam:DeletePolicy",
+          "iam:UntagRole"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
+        ]
+      },
+      {
+        Sid    = "IAMDescribe"
+        Effect = "Allow"
+        Action = [
           "iam:GetRole",
           "iam:ListRoles",
           "iam:GetRolePolicy",
@@ -279,28 +479,36 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "iam:ListPolicies",
           "iam:SimulatePrincipalPolicy"
         ]
-        Resource = [
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
-        ]
+        Resource = "*"
       },
+
+      # ECR Repositories - separate auth token from repo operations
       {
-        Sid    = "ECRRepositories"
+        Sid    = "ECRGetAuthToken"
         Effect = "Allow"
         Action = [
-          "ecr:CreateRepository",
+          "ecr:GetAuthorizationToken"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ECRRepoCreate"
+        Effect = "Allow"
+        Action = [
+          "ecr:CreateRepository"
+        ]
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "ECRRepoManage"
+        Effect = "Allow"
+        Action = [
           "ecr:DeleteRepository",
-          "ecr:PutImage",
-          "ecr:InitiateLayerUpload",
-          "ecr:UploadLayerPart",
-          "ecr:CompleteLayerUpload",
-          "ecr:BatchCheckLayerAvailability",
-          "ecr:GetAuthorizationToken",
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer",
-          "ecr:DescribeImages",
-          "ecr:DescribeRepositories",
-          "ecr:ListImages",
           "ecr:PutLifecyclePolicy",
           "ecr:DeleteLifecyclePolicy",
           "ecr:TagResource",
@@ -309,9 +517,33 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "ecr:DeleteRepositoryPolicy"
         ]
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
       },
       {
-        Sid    = "S3StateBucket"
+        Sid    = "ECRImageOperations"
+        Effect = "Allow"
+        Action = [
+          "ecr:PutImage",
+          "ecr:InitiateLayerUpload",
+          "ecr:UploadLayerPart",
+          "ecr:CompleteLayerUpload",
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:DescribeImages",
+          "ecr:DescribeRepositories",
+          "ecr:ListImages"
+        ]
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+      },
+
+      # S3 State Bucket
+      {
+        Sid    = "S3StateBucketManage"
         Effect = "Allow"
         Action = [
           "s3:GetObject",
@@ -333,7 +565,7 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         ]
       },
       {
-        Sid    = "S3LockFile"
+        Sid    = "S3LockFileManage"
         Effect = "Allow"
         Action = [
           "s3:GetObject",
@@ -345,29 +577,52 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate.tflock"
         ]
       },
+
+      # Route53 Private Zone
       {
-        Sid    = "Route53PrivateZone"
+        Sid    = "Route53Create"
         Effect = "Allow"
         Action = [
           "route53:CreateHostedZone",
+          "route53:AssociateVPCWithHostedZone"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "Route53Manage"
+        Effect = "Allow"
+        Action = [
           "route53:DeleteHostedZone",
           "route53:ChangeResourceRecordSets",
-          "route53:ListResourceRecordSets",
-          "route53:GetHostedZone",
-          "route53:ListHostedZonesByName",
-          "route53:GetChange",
-          "route53:AssociateVPCWithHostedZone",
           "route53:DisassociateVPCFromHostedZone"
         ]
         Resource = "arn:aws:route53:::hostedzone/*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project" : "finguard"
+            "aws:ResourceTag/Project" = "finguard"
           }
         }
       },
       {
-        Sid    = "KMSForSecretsCreate"
+        Sid    = "Route53Describe"
+        Effect = "Allow"
+        Action = [
+          "route53:ListResourceRecordSets",
+          "route53:GetHostedZone",
+          "route53:ListHostedZonesByName",
+          "route53:GetChange"
+        ]
+        Resource = "*"
+      },
+
+      # KMS - separate create vs manage vs describe
+      {
+        Sid    = "KMSCreate"
         Effect = "Allow"
         Action = [
           "kms:CreateKey"
@@ -375,20 +630,18 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestTag/Project" : "finguard"
+            "aws:RequestTag/Project" = "finguard"
           }
         }
       },
       {
-        Sid    = "KMSForSecretsManage"
+        Sid    = "KMSManage"
         Effect = "Allow"
         Action = [
           "kms:DeleteKey",
           "kms:ScheduleKeyDeletion",
           "kms:EnableKeyRotation",
           "kms:DisableKeyRotation",
-          "kms:DescribeKey",
-          "kms:ListKeys",
           "kms:CreateAlias",
           "kms:DeleteAlias",
           "kms:Encrypt",
@@ -400,35 +653,87 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project" : "finguard"
+            "aws:ResourceTag/Project" = "finguard"
           }
         }
       },
       {
-        Sid    = "SSMParameters"
+        Sid    = "KMSDescribe"
+        Effect = "Allow"
+        Action = [
+          "kms:DescribeKey",
+          "kms:ListKeys"
+        ]
+        Resource = "*"
+      },
+
+      # SSM Parameters
+      {
+        Sid    = "SSMManage"
         Effect = "Allow"
         Action = [
           "ssm:PutParameter",
           "ssm:DeleteParameter",
-          "ssm:GetParameter",
-          "ssm:GetParameters",
-          "ssm:GetParametersByPath",
           "ssm:DeleteParameters"
         ]
         Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
       },
       {
-        Sid    = "CloudWatchLogs"
+        Sid    = "SSMDescribe"
         Effect = "Allow"
         Action = [
-          "logs:CreateLogGroup",
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath"
+        ]
+        Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
+      },
+
+      # CloudWatch Logs
+      {
+        Sid    = "CloudWatchLogsCreate"
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup"
+        ]
+        Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "CloudWatchLogsManage"
+        Effect = "Allow"
+        Action = [
           "logs:DeleteLogGroup",
           "logs:PutRetentionPolicy",
-          "logs:TagLogGroup",
+          "logs:TagLogGroup"
+        ]
+        Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
+      },
+      {
+        Sid    = "CloudWatchLogsDescribe"
+        Effect = "Allow"
+        Action = [
           "logs:DescribeLogGroups"
         ]
         Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
       },
+
+      # IAM PassRole - required for EKS node group, EKS addons, etc.
+      {
+        Sid    = "IAMPassRole"
+        Effect = "Allow"
+        Action = [
+          "iam:PassRole"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*"
+        ]
+      },
+
       {
         Sid      = "STSAndIdentity"
         Effect   = "Allow"
@@ -439,12 +744,13 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
   })
 }
 
-# ─── Terraform Destroy Role - Same permissions as apply but restricted to 'dev' environment ───
-# This role is ONLY invoked via workflow_dispatch with action=destroy targeting 'dev' environment
+# =========================================================================
+# TERRAFORM DESTROY ROLE - Same permissions as apply but restricted to 'dev' environment
+# =========================================================================
 resource "aws_iam_role" "github_actions_tf_destroy" {
   name               = "finguard-dev-github-actions-tf-destroy"
   description        = "GitHub Actions role for Terraform destroy (requires manual approval via 'dev' environment, only callable via workflow_dispatch)"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  assume_role_policy = data.aws_iam_policy_document.tf_destroy_trust.json
   tags               = local.common_tags
 }
 
@@ -480,13 +786,12 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "acm:*",
           "shield:*",
           "wafv2:*",
-          "globalaccelerator:*",
-          "sts:GetCallerIdentity"
+          "globalaccelerator:*"
         ]
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project" : "finguard"
+            "aws:ResourceTag/Project" = "finguard"
           }
         }
       },
@@ -516,11 +821,13 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
   })
 }
 
-# ─── ECR Push Role - Scoped to FinGuard repositories only ───
+# =========================================================================
+# ECR PUSH ROLE - Scoped to FinGuard repositories only
+# =========================================================================
 resource "aws_iam_role" "github_actions_ecr_push" {
   name               = "finguard-dev-github-actions-ecr-push"
   description        = "GitHub Actions role for ECR image push (FinGuard repos only)"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  assume_role_policy = data.aws_iam_policy_document.ecr_push_trust.json
   tags               = local.common_tags
 }
 
@@ -530,10 +837,17 @@ resource "aws_iam_role_policy" "github_actions_ecr_push" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid    = "ECRGetAuthToken"
+        Effect = "Allow"
+        Action = [
+          "ecr:GetAuthorizationToken"
+        ]
+        Resource = "*"
+      },
+      {
         Sid    = "ECRFinGuardRepos"
         Effect = "Allow"
         Action = [
-          "ecr:GetAuthorizationToken",
           "ecr:BatchCheckLayerAvailability",
           "ecr:CompleteLayerUpload",
           "ecr:InitiateLayerUpload",
@@ -554,11 +868,13 @@ resource "aws_iam_role_policy" "github_actions_ecr_push" {
   })
 }
 
-# ─── EKS Deploy Role - For kubectl/helm deployments via EKS Access Entry ───
+# =========================================================================
+# EKS DEPLOY ROLE - For kubectl/helm deployments via EKS Access Entry
+# =========================================================================
 resource "aws_iam_role" "github_actions_eks_deploy" {
   name               = "finguard-dev-github-actions-eks-deploy"
   description        = "GitHub Actions role for EKS deployment (kubectl/helm via EKS Access Entry)"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  assume_role_policy = data.aws_iam_policy_document.eks_deploy_trust.json
   tags               = local.common_tags
 }
 
@@ -578,10 +894,17 @@ resource "aws_iam_role_policy" "github_actions_eks_deploy" {
         Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
       },
       {
+        Sid    = "ECRGetAuthToken"
+        Effect = "Allow"
+        Action = [
+          "ecr:GetAuthorizationToken"
+        ]
+        Resource = "*"
+      },
+      {
         Sid    = "ECRImagePull"
         Effect = "Allow"
         Action = [
-          "ecr:GetAuthorizationToken",
           "ecr:BatchGetImage",
           "ecr:GetDownloadUrlForLayer",
           "ecr:DescribeImages",
