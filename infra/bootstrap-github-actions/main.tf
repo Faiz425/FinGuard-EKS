@@ -146,7 +146,7 @@ data "aws_iam_policy_document" "tf_destroy_trust" {
   }
 }
 
-# ─── ecr-push: Push to main, PR to main (no environment) ───
+# ─── ecr-push: ONLY push to main branch (no PR, no environment) ───
 data "aws_iam_policy_document" "ecr_push_trust" {
   statement {
     effect = "Allow"
@@ -157,9 +157,9 @@ data "aws_iam_policy_document" "ecr_push_trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.sub_main_push, local.sub_pr_main]
+      values   = [local.sub_main_push]
     }
 
     condition {
@@ -170,7 +170,7 @@ data "aws_iam_policy_document" "ecr_push_trust" {
   }
 }
 
-# ─── eks-deploy: Push to main, PR to main (no environment) ───
+# ─── eks-deploy: ONLY push to main branch (no PR, no environment) ───
 data "aws_iam_policy_document" "eks_deploy_trust" {
   statement {
     effect = "Allow"
@@ -181,9 +181,9 @@ data "aws_iam_policy_document" "eks_deploy_trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.sub_main_push, local.sub_pr_main]
+      values   = [local.sub_main_push]
     }
 
     condition {
