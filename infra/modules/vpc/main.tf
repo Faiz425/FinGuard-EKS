@@ -212,6 +212,7 @@ resource "aws_security_group" "vpc_endpoints" {
   tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-vpc-endpoints-sg" })
 }
 
+
 # ─── Security Group for EKS Cluster (control plane) ───
 resource "aws_security_group" "eks_cluster" {
   name        = "${var.project_name}-${var.environment}-eks-cluster"
@@ -225,7 +226,9 @@ resource "aws_security_group" "eks_cluster" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-eks-cluster-sg" })
+  tags = merge(local.common_tags, {
+    Name = "${var.project_name}-${var.environment}-eks-cluster-sg"
+  })
 }
 
 # ─── Security Group for EKS Worker Nodes ───
@@ -239,6 +242,7 @@ resource "aws_security_group" "eks_nodes" {
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = [var.vpc_cidr]
+    description = "Allow internal VPC traffic to worker nodes"
   }
 
   egress {
@@ -248,10 +252,14 @@ resource "aws_security_group" "eks_nodes" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-eks-nodes-sg" })
+  tags = merge(local.common_tags, {
+    Name = "${var.project_name}-${var.environment}-eks-nodes-sg"
+  })
 }
 
-# ─── Cross-referencing Security Group Rules ───
+# ─── EKS Cluster Ingress Rules (cross-referencing) ───
+
+# Allow worker nodes to access the EKS API server
 resource "aws_security_group_rule" "eks_cluster_from_nodes" {
   type                     = "ingress"
   from_port                = 443
@@ -262,6 +270,9 @@ resource "aws_security_group_rule" "eks_cluster_from_nodes" {
   description              = "Allow worker nodes to access EKS API server"
 }
 
+# ─── EKS Worker Node Ingress Rules (cross-referencing) ───
+
+# Allow EKS control plane to communicate with worker nodes
 resource "aws_security_group_rule" "eks_nodes_from_cluster" {
   type                     = "ingress"
   from_port                = 1025
@@ -272,6 +283,7 @@ resource "aws_security_group_rule" "eks_nodes_from_cluster" {
   description              = "Allow EKS control plane to communicate with worker nodes"
 }
 
+# Allow worker nodes to communicate with each other
 resource "aws_security_group_rule" "eks_nodes_self" {
   type                     = "ingress"
   from_port                = 0
