@@ -1,0 +1,43 @@
+variable "cluster_name" {
+  description = "EKS cluster name"
+  type        = string
+}
+
+variable "cluster_endpoint" {
+  description = "EKS cluster endpoint"
+  type        = string
+}
+
+variable "cluster_ca_certificate" {
+  description = "Base64-encoded CA certificate"
+  type        = string
+}
+
+variable "cert_manager_role_arn" {
+  description = "IRSA role ARN for CertManager"
+  type        = string
+}
+
+variable "project_name" {
+  description = "Project name for resource naming"
+  type        = string
+  default     = "finguard"
+}
+
+variable "environment" {
+  description = "Environment name (dev, staging, prod)"
+  type        = string
+  default     = "dev"
+}
+
+variable "namespace" {
+  description = "Kubernetes namespace for CertManager"
+  type        = string
+  default     = "cert-manager"
+}
+
+variable "chart_version" {
+  description = "CertManager Helm chart version"
+  type        = string
+  default     = "v1.16.1"
+}

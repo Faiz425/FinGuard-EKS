@@ -1,0 +1,179 @@
+# ExternalDNS Module - DNS Automation with Route 53
+# Usage: module "external_dns" { source = "../../modules/external-dns" ... }
+
+locals {
+  common_tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+}
+
+# ─── Providers (configured for EKS cluster) ───
+provider "kubernetes" {
+  host                   = var.cluster_endpoint
+  cluster_ca_certificate = base64decode(var.cluster_ca_certificate)
+
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", var.cluster_name]
+  }
+}
+
+provider "helm" {
+  kubernetes {
+    host                   = var.cluster_endpoint
+    cluster_ca_certificate = base64decode(var.cluster_ca_certificate)
+
+    exec {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", var.cluster_name]
+    }
+  }
+}
+
+# ─── Namespace ───
+resource "kubernetes_namespace" "external_dns" {
+  metadata {
+    name = var.namespace
+    labels = {
+      name = var.namespace
+    }
+  }
+}
+
+# ─── ServiceAccount with IRSA Annotation ───
+resource "kubernetes_service_account" "external_dns" {
+  metadata {
+    name      = "external-dns"
+    namespace = var.namespace
+    annotations = {
+      "eks.amazonaws.com/role-arn" = var.external_dns_role_arn
+    }
+  }
+}
+
+# ─── ExternalDNS Helm Release ───
+resource "helm_release" "external_dns" {
+  name       = "external-dns"
+  repository = "https://charts.bitnami.com/bitnami"
+  chart      = "external-dns"
+  version    = var.chart_version
+  namespace  = var.namespace
+
+  timeout         = 300
+  wait_for_jobs   = true
+  cleanup_on_fail = true
+  atomic          = true
+  reuse_values    = true
+
+  # Use pre-created ServiceAccount with IRSA
+  set {
+    name  = "serviceAccount.name"
+    value = "external-dns"
+  }
+  set {
+    name  = "serviceAccount.create"
+    value = "false"
+  }
+
+  # ExternalDNS configuration
+  set {
+    name  = "provider"
+    value = "aws"
+  }
+  set {
+    name  = "domainFilter[0]"
+    value = var.domain_filter
+  }
+  set {
+    name  = "txtOwnerId"
+    value = var.txt_owner_id
+  }
+  set {
+    name  = "policy"
+    value = "sync"
+  }
+  set {
+    name  = "aws.region"
+    value = "eu-west-2"
+  }
+  set {
+    name  = "aws.zoneType"
+    value = "private"
+  }
+  set {
+    name  = "txtPrefix"
+    value = ""
+  }
+  set {
+    name  = "interval"
+    value = "1m"
+  }
+  set {
+    name  = "logLevel"
+    value = "info"
+  }
+  set {
+    name  = "sources[0]"
+    value = "ingress"
+  }
+  set {
+    name  = "sources[1]"
+    value = "service"
+  }
+
+  # Resource limits for dev
+  set {
+    name  = "resources.limits.cpu"
+    value = "100m"
+  }
+  set {
+    name  = "resources.limits.memory"
+    value = "100Mi"
+  }
+  set {
+    name  = "resources.requests.cpu"
+    value = "50m"
+  }
+  set {
+    name  = "resources.requests.memory"
+    value = "50Mi"
+  }
+
+  # Use ECR mirror for images
+  set {
+    name  = "image.repository"
+    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/external-dns/external-dns"
+  }
+  set {
+    name  = "image.tag"
+    value = "0.15.0"
+  }
+
+  depends_on = [kubernetes_namespace.external_dns, kubernetes_service_account.external_dns]
+}
+
+# ─── Private Hosted Zone for dev (no public domain cost) ───
+resource "aws_route53_zone" "private" {
+  count = var.create_private_zone ? 1 : 0
+
+  name = var.domain_filter
+  vpc {
+    vpc_id = var.vpc_id
+  }
+
+  tags = merge(local.common_tags, {
+    Name = "${var.project_name}-${var.environment}-private-zone"
+  })
+}
+
+# ─── Associate Private Zone with VPC ───
+resource "aws_route53_zone_association" "private" {
+  count = var.create_private_zone ? 1 : 0
+
+  zone_id = aws_route53_zone.private[0].zone_id
+  vpc_id  = var.vpc_id
+}
