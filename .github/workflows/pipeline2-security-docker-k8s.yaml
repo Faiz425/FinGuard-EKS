@@ -128,12 +128,14 @@ jobs:
   # =========================================================================
   # JOB 2: Docker Build, Scan & Push to ECR
   # =========================================================================
+  # ONLY runs on push to main (not PR) because it uses ecr-push OIDC role
+  # which is restricted to: repo:Faiz425/FinGuard-EKS:ref:refs/heads/main
   docker-build-push:
     name: Docker Build, Scan & Push
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: security-scans
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push'
     outputs:
       image_digest: ${{ steps.build.outputs.digest }}
       image_tag: ${{ steps.meta.outputs.tags }}
@@ -202,12 +204,14 @@ jobs:
   # =========================================================================
   # JOB 3: GitOps Manifest Update (ArgoCD will deploy)
   # =========================================================================
+  # ONLY runs on push to main (not PR) because it pushes to main branch
+  # and depends on docker-build-push which only runs on push
   gitops-update:
     name: Update GitOps Manifest
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: docker-build-push
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push'
     permissions:
       contents: write  # Needed to push the updated manifest
     steps:
@@ -249,12 +253,15 @@ jobs:
   # =========================================================================
   # JOB 4: Post-deployment verification (ArgoCD sync)
   # =========================================================================
+  # ONLY runs on push to main (not PR) because it uses eks-deploy OIDC role
+  # which is restricted to: repo:Faiz425/FinGuard-EKS:ref:refs/heads/main
+  # Also depends on gitops-update which only runs on push
   post-deploy:
     name: Post-Deploy Verification
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [gitops-update, docker-build-push]
-    if: always()
+    if: github.event_name == 'push'
     steps:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
