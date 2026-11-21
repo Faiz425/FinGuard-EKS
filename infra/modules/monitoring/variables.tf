@@ -41,16 +41,10 @@ variable "namespace" {
   default     = "monitoring"
 }
 
-variable "prometheus_version" {
-  description = "Prometheus Helm chart version (kube-prometheus-stack)"
+variable "chart_version" {
+  description = "kube-prometheus-stack Helm chart version"
   type        = string
   default     = "67.0.0"
-}
-
-variable "grafana_version" {
-  description = "Grafana Helm chart version (included in kube-prometheus-stack)"
-  type        = string
-  default     = "6.57.0"
 }
 
 variable "retention_days" {
@@ -63,4 +57,10 @@ variable "storage_size" {
   description = "PVC size for Prometheus (dev: small, prod: larger)"
   type        = string
   default     = "10Gi"
+}
+
+variable "grafana_admin_password" {
+  description = "Grafana admin password (sensitive)"
+  type        = string
+  sensitive   = true
 }
