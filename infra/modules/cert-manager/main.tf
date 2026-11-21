@@ -1,6 +1,19 @@
 # CertManager Module - TLS Certificate Management
 # Usage: module "cert_manager" { source = "../../modules/cert-manager" ... }
 
+terraform {
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.23"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.10"
+    }
+  }
+}
+
 locals {
   common_tags = {
     Project     = var.project_name

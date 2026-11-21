@@ -1,6 +1,19 @@
 # ArgoCD Module - GitOps Continuous Delivery
 # Usage: module "argocd" { source = "../../modules/argocd" ... }
 
+terraform {
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.23"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.10"
+    }
+  }
+}
+
 locals {
   common_tags = {
     Project     = var.project_name

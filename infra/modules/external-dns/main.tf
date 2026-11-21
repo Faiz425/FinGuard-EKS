@@ -1,6 +1,23 @@
 # ExternalDNS Module - DNS Automation with Route 53
 # Usage: module "external_dns" { source = "../../modules/external-dns" ... }
 
+terraform {
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.23"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.10"
+    }
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
 locals {
   common_tags = {
     Project     = var.project_name
