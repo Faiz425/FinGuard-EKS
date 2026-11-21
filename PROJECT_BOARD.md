@@ -93,6 +93,9 @@ The project demonstrates practical DevOps, Platform Engineering and DevSecOps sk
 | Missing EBS CSI Driver | Required for gp3 PVC | Added EKS addon in eks module | ✅ Code review |
 | Stale ALB module | `nginx-ingress/` was AWS LB Controller | **Removed** `infra/modules/nginx-ingress/` | ✅ Deleted |
 | Duplicate workflows | Old `terraform-plan.yml`, `terraform-apply.yml` | **Removed** duplicate workflows | ✅ Deleted |
+| **Bootstrap OIDC Trust Policy** | Single statement with mutually exclusive AND conditions | **Split into two statements** for OR logic: (1) push/PR to main, (2) workflow_dispatch to dev | ✅ `terraform validate` |
+| **S3 Lockfile Pattern** | Used `.terraform.lock.hcl` for native S3 locking | Changed to `.tflock` suffix (native S3 locking format) | ✅ Code review |
+| **KMS CreateKey Tags** | Used `aws:ResourceTag/Project` blocking creation | Split: `aws:RequestTag/Project` for CreateKey, `aws:ResourceTag/Project` for manage | ✅ Code review |
 
 ---
 
