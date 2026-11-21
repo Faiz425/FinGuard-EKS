@@ -71,6 +71,24 @@ resource "aws_iam_role_policy_attachment" "cloudwatch_logs" {
 }
 
 
+# ─── KMS Key for EKS Secrets Encryption ───
+resource "aws_kms_key" "eks_secrets" {
+  description             = "KMS key for EKS secrets encryption"
+  deletion_window_in_days = 10
+  enable_key_rotation     = true
+
+  tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+}
+
+resource "aws_kms_alias" "eks_secrets" {
+  name          = "alias/${var.project_name}-${var.environment}-eks-secrets"
+  target_key_id = aws_kms_key.eks_secrets.key_id
+}
+
 # ─── EKS Cluster ───
 resource "aws_eks_cluster" "main" {
   name     = var.cluster_name
@@ -83,6 +101,20 @@ resource "aws_eks_cluster" "main" {
     endpoint_private_access = true
     endpoint_public_access  = true
     public_access_cidrs     = ["0.0.0.0/0"]
+  }
+
+  # Enable EKS Access Entries for IAM-based authentication
+  # API_AND_CONFIG_MAP allows both Access Entries and legacy aws-auth ConfigMap
+  access_config {
+    authentication_mode = "API_AND_CONFIG_MAP"
+  }
+
+  # Enable secrets encryption with KMS
+  encryption_config {
+    provider {
+      key_arn = aws_kms_key.eks_secrets.arn
+    }
+    resources = ["secrets"]
   }
 
   enabled_cluster_log_types = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
@@ -138,30 +170,6 @@ resource "aws_eks_node_group" "primary" {
 }
 
 # ─── EKS Addons ───
-# EBS CSI Driver for gp3 PVC support (required by monitoring)
-resource "aws_eks_addon" "ebs_csi_driver" {
-  cluster_name  = aws_eks_cluster.main.name
-  addon_name    = "aws-ebs-csi-driver"
-  addon_version = "v1.31.0-eksbuild.1"
-
-  service_account_role_arn = var.ebs_csi_driver_role_arn
-
-  configuration_values = jsonencode({
-    serviceAccount = {
-      create = false
-      name   = "ebs-csi-controller-sa"
-    }
-  })
-
-  tags = {
-    Project     = var.project_name
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
-
-  depends_on = [aws_eks_cluster.main]
-}
-
 # VPC CNI (managed by EKS, but can be configured)
 resource "aws_eks_addon" "vpc_cni" {
   cluster_name  = aws_eks_cluster.main.name
