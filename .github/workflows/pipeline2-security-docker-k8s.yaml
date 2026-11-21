@@ -114,6 +114,7 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-ecr-push
           aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -172,84 +173,53 @@ jobs:
           cosign sign --yes ${{ steps.meta.outputs.tags }}
 
   # =========================================================================
-  # JOB 3: Kubernetes Deploy to EKS
+  # JOB 3: GitOps Manifest Update (ArgoCD will deploy)
   # =========================================================================
-  k8s-deploy:
-    name: Deploy to EKS
+  gitops-update:
+    name: Update GitOps Manifest
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     needs: docker-build-push
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    environment: ${{ github.event.inputs.environment || 'dev' }}
+    permissions:
+      contents: write  # Needed to push the updated manifest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Install kustomize
-        run: |
-          curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
-          sudo mv kustomize /usr/local/bin/
-
-      - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy
-          aws-region: ${{ env.AWS_REGION }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
-      - name: Update kubeconfig
-        run: |
-          aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
-
-      - name: Verify cluster access
-        run: |
-          kubectl version --client
-          kubectl get nodes
-
-      - name: Set image tag for kustomize
+      - name: Set image tag
+        id: tag
         run: |
           IMAGE_TAG="${{ needs.docker-build-push.outputs.image_tag }}"
-          # Extract just the tag part (after the last :)
           TAG="${IMAGE_TAG##*:}"
-          echo "IMAGE_TAG=$TAG" >> $GITHUB_ENV
+          echo "IMAGE_TAG=$TAG" >> $GITHUB_OUTPUT
 
-      - name: Render kustomize manifests
+      - name: Update Helm values with new image tag
         run: |
-          cd k8s/base
-          kustomize edit set image finguard/app=${{ env.ECR_REGISTRY }}/finguard/app:${{ env.IMAGE_TAG }}
-          kustomize build . > /tmp/finguard-manifests.yaml
-          cat /tmp/finguard-manifests.yaml
+          cd deploy/helm/finguard
+          # Update the image tag in values.yaml
+          sed -i "s/tag: \".*\"/tag: \"${{ steps.tag.outputs.IMAGE_TAG }}\"/" values.yaml
+          cat values.yaml
 
-      - name: Deploy to Kubernetes
+      - name: Commit and push updated manifest
         run: |
-          kubectl apply -f /tmp/finguard-manifests.yaml
-
-      - name: Wait for rollout
-        run: |
-          kubectl rollout status deployment/finguard -n ${{ env.K8S_NAMESPACE }} --timeout=300s
-
-      - name: Verify deployment
-        run: |
-          kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
-          kubectl get svc -n ${{ env.K8S_NAMESPACE }}
-          kubectl get ingress -n ${{ env.K8S_NAMESPACE }}
-
-      - name: Health check
-        run: |
-          # Port-forward and test health endpoint
-          kubectl port-forward -n ${{ env.K8S_NAMESPACE }} svc/finguard 8080:80 &
-          PORT_FORWARD_PID=$!
-          sleep 5
-          curl -f http://localhost:8080/health || exit 1
-          kill $PORT_FORWARD_PID
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add deploy/helm/finguard/values.yaml
+          git commit -m "chore: update FinGuard image to ${{ steps.tag.outputs.IMAGE_TAG }} [skip ci]"
+          git push origin main
 
   # =========================================================================
-  # JOB 4: Post-deployment verification & notification
+  # JOB 4: Post-deployment verification (ArgoCD sync)
   # =========================================================================
   post-deploy:
     name: Post-Deploy Verification
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [k8s-deploy]
+    needs: [gitops-update]
     if: always()
     steps:
       - name: Configure AWS Credentials
@@ -257,19 +227,39 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy
           aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
 
       - name: Update kubeconfig
         run: |
           aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
 
+      - name: Wait for ArgoCD sync
+        run: |
+          # Wait for ArgoCD to sync the application
+          echo "Waiting for ArgoCD application sync..."
+          for i in {1..30}; do
+            STATUS=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
+            HEALTH=$(kubectl get application finguard -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
+            echo "Sync: $STATUS, Health: $HEALTH"
+            if [[ "$STATUS" == "Synced" && "$HEALTH" == "Healthy" ]]; then
+              echo "✅ ArgoCD sync successful!"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "❌ ArgoCD sync timeout"
+          kubectl get application finguard -n argocd -o yaml
+          exit 1
+
       - name: Deployment summary
         if: success()
         run: |
-          echo "✅ Deployment successful!"
+          echo "✅ GitOps Deployment successful!"
           echo "Environment: ${{ github.event.inputs.environment || 'dev' }}"
           echo "Image: ${{ needs.docker-build-push.outputs.image_tag }}"
           echo "Digest: ${{ needs.docker-build-push.outputs.image_digest }}"
           kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
+          kubectl get ingress -n ${{ env.K8S_NAMESPACE }}
 
       - name: Deployment failed
         if: failure()
@@ -277,4 +267,5 @@ jobs:
           echo "❌ Deployment failed!"
           kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
           kubectl describe pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
+          kubectl get application finguard -n argocd -o yaml
           exit 1
