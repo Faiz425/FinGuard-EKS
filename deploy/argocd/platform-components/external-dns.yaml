@@ -1,0 +1,52 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/instance: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: finguard
+  source:
+    repoURL: https://charts.bitnami.com/bitnami
+    targetRevision: 1.15.0
+    chart: external-dns
+    helm:
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: provider
+          value: aws
+        - name: aws.region
+          value: eu-west-2
+        - name: domainFilters[0]
+          value: finguard.local
+        - name: txtOwnerId
+          value: finguard-dev
+        - name: policy
+          value: sync
+        - name: interval
+          value: 1m
+        - name: serviceAccount.create
+          value: "true"
+        - name: serviceAccount.annotations."eks.amazonaws.com/role-arn"
+          value: ""  # Set via IRSA in Terraform or manually
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-dns
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

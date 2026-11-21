@@ -1,0 +1,17 @@
+apiVersion: v2
+name: finguard
+description: FinGuard Personal Finance Tracker - Kubernetes Deployment
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - fintech
+  - finance
+  - kubernetes
+  - monitoring
+maintainers:
+  - name: FinGuard Team
+    email: devops@finguard.example.com
+home: https://github.com/Faiz425/FinGuard-EKS
+sources:
+  - https://github.com/Faiz425/FinGuard-EKS

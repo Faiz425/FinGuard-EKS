@@ -1,0 +1,68 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nginx-ingress
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/instance: argocd
+  finalizers:
+    - resources-finalizer.argoproj.argoproj.io
+spec:
+  project: finguard
+  source:
+    repoURL: https://kubernetes.github.io/ingress-nginx
+    targetRevision: 4.11.3
+    chart: ingress-nginx
+    helm:
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: controller.replicaCount
+          value: "1"
+        - name: controller.service.type
+          value: NodePort
+        - name: controller.service.nodePorts.http
+          value: "30080"
+        - name: controller.service.nodePorts.https
+          value: "30443"
+        - name: controller.resources.limits.cpu
+          value: 200m
+        - name: controller.resources.limits.memory
+          value: 200Mi
+        - name: controller.resources.requests.cpu
+          value: 100m
+        - name: controller.resources.requests.memory
+          value: 100Mi
+        - name: controller.admissionWebhooks.enabled
+          value: "false"
+        - name: controller.publishService.enabled
+          value: "true"
+        - name: controller.image.registry
+          value: registry.k8s.io
+        - name: controller.image.image
+          value: ingress-nginx/controller
+        - name: controller.image.tag
+          value: v1.11.3
+        - name: defaultBackend.image.registry
+          value: registry.k8s.io
+        - name: defaultBackend.image.image
+          value: defaultbackend-amd64
+        - name: defaultBackend.image.tag
+          value: "1.5"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ingress-nginx
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

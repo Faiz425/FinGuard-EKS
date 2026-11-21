@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/instance: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: finguard
+  source:
+    repoURL: https://github.com/Faiz425/FinGuard-EKS
+    targetRevision: main
+    path: deploy/argocd/platform-components
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

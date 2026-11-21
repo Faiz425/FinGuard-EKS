@@ -1,0 +1,102 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/instance: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: finguard
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    targetRevision: 67.0.0
+    chart: kube-prometheus-stack
+    helm:
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: prometheus.serviceAccount.create
+          value: "false"
+        - name: prometheus.serviceAccount.name
+          value: prometheus
+        - name: grafana.serviceAccount.create
+          value: "false"
+        - name: grafana.serviceAccount.name
+          value: grafana
+        - name: nodeExporter.serviceAccount.create
+          value: "false"
+        - name: nodeExporter.serviceAccount.name
+          value: node-exporter
+        - name: kubeStateMetrics.serviceAccount.create
+          value: "false"
+        - name: kubeStateMetrics.serviceAccount.name
+          value: kube-state-metrics
+        - name: prometheus.prometheusSpec.retention
+          value: 15d
+        - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage
+          value: 10Gi
+        - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName
+          value: gp3
+        - name: prometheus.prometheusSpec.image.repository
+          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus/prometheus
+        - name: prometheus.prometheusSpec.image.tag
+          value: v2.53.2
+        - name: grafana.image.repository
+          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/grafana/grafana
+        - name: grafana.image.tag
+          value: "10.4.1"
+        - name: grafana.persistence.enabled
+          value: "true"
+        - name: grafana.persistence.size
+          value: 5Gi
+        - name: grafana.persistence.storageClassName
+          value: gp3
+        - name: prometheusOperator.image.repository
+          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus-operator/prometheus-operator
+        - name: prometheusOperator.image.tag
+          value: v0.74.0
+        - name: prometheusOperator.admissionWebhooks.enabled
+          value: "false"
+        - name: alertmanager.enabled
+          value: "false"
+        - name: kubeApiServer.enabled
+          value: "false"
+        - name: kubeControllerManager.enabled
+          value: "false"
+        - name: kubeScheduler.enabled
+          value: "false"
+        - name: kubelet.enabled
+          value: "false"
+        - name: kubeProxy.enabled
+          value: "false"
+        - name: kubeEtcd.enabled
+          value: "false"
+        - name: coreDns.enabled
+          value: "false"
+        - name: nodeExporter.image.repository
+          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus/node-exporter
+        - name: nodeExporter.image.tag
+          value: v1.8.1
+        - name: kubeStateMetrics.image.repository
+          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/kube-state-metrics/kube-state-metrics
+        - name: kubeStateMetrics.image.tag
+          value: v2.10.1
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

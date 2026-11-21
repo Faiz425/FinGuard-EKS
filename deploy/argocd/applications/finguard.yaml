@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: finguard
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/instance: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: finguard
+  source:
+    repoURL: https://github.com/Faiz425/FinGuard-EKS
+    targetRevision: main
+    path: deploy/helm/finguard
+    helm:
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: image.tag
+          value: "{{ .Values.image.tag }}"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: finguard
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
