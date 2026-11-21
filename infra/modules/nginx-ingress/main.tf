@@ -53,6 +53,8 @@ resource "helm_release" "aws_load_balancer_controller" {
   timeout         = 300
   wait_for_jobs   = true
   cleanup_on_fail = true
+  # Atomic ensures rollback on failure and avoids "operation in progress" errors
+  atomic          = true
   # force_update removed to prevent recreate issues
   # reuse_values helps adopt existing release
   reuse_values    = true
@@ -89,7 +91,7 @@ resource "helm_release" "aws_load_balancer_controller" {
     value = "eu-west-2"
   }
 
-  # Image (use latest stable)
+ # AWS Load Balancer Controller image repository
   set {
     name  = "image.repository"
     value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/amazon/aws-load-balancer-controller"
@@ -113,14 +115,16 @@ resource "helm_release" "aws_load_balancer_controller" {
     value = "100Mi"
   }
 
-  # Disable IngressClass resource creation - pass as single JSON object to avoid dotted-key merge issues
-  set {
-    name  = "ingressClass"
-    value = jsonencode({
-      enabled = false
-      name    = "alb"
-    })
-  }
+  # Disable IngressClass resource creation - don't set ingressClass (use chart defaults)
+  # The chart creates IngressClass by default; we avoid setting it to prevent Go map string issue
+  # set {
+  #   name  = "ingressClass.enabled"
+  #   value = "false"
+  # }
+  # set {
+  #   name  = "ingressClass.name"
+  #   value = "alb"
+  # }
 
   depends_on = [kubernetes_service_account.aws_load_balancer_controller]
 }
