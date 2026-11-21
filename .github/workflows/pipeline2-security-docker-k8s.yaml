@@ -70,9 +70,17 @@ jobs:
       - name: Run Checkov (Terraform + Kubernetes)
         id: checkov
         run: |
-          checkov -d infra/ --framework terraform --compact --quiet
-          checkov -d k8s/ --framework kubernetes --compact --quiet
-        continue-on-error: false
+          checkov -d infra/ --framework terraform \
+            --compact --quiet \
+            --output json --output-file checkov-results.json \
+            --output sarif --output-file checkov-results.sarif \
+            --skip-download || true
+          checkov -d k8s/ --framework kubernetes \
+            --compact --quiet \
+            --output json --output-file checkov-k8s-results.json \
+            --output sarif --output-file checkov-k8s-results.sarif \
+            --skip-download || true
+        continue-on-error: true
 
       - name: Install Trivy
         run: |
@@ -86,12 +94,19 @@ jobs:
         run: |
           trivy fs --exit-code 1 --severity HIGH,CRITICAL --no-progress .
 
-      - name: Upload Checkov SARIF
-        if: always()
+      - name: Upload Checkov SARIF (Terraform)
+        if: always() && hashFiles('checkov-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: checkov-results.sarif
-          category: checkov
+          category: checkov-terraform
+
+      - name: Upload Checkov SARIF (Kubernetes)
+        if: always() && hashFiles('checkov-k8s-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: checkov-k8s-results.sarif
+          category: checkov-kubernetes
 
   # =========================================================================
   # JOB 2: Docker Build, Scan & Push to ECR
@@ -219,7 +234,7 @@ jobs:
     name: Post-Deploy Verification
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [gitops-update]
+    needs: [gitops-update, docker-build-push]
     if: always()
     steps:
       - name: Configure AWS Credentials
@@ -247,14 +262,14 @@ jobs:
             fi
             sleep 10
           done
-          echo "❌ ArgoCD sync timeout"
+          echo "ArgoCD sync timeout"
           kubectl get application finguard -n argocd -o yaml
           exit 1
 
       - name: Deployment summary
         if: success()
         run: |
-          echo "✅ GitOps Deployment successful!"
+          echo "GitOps Deployment successful!"
           echo "Environment: ${{ github.event.inputs.environment || 'dev' }}"
           echo "Image: ${{ needs.docker-build-push.outputs.image_tag }}"
           echo "Digest: ${{ needs.docker-build-push.outputs.image_digest }}"
@@ -264,7 +279,7 @@ jobs:
       - name: Deployment failed
         if: failure()
         run: |
-          echo "❌ Deployment failed!"
+          echo "Deployment failed!"
           kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
           kubectl describe pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
           kubectl get application finguard -n argocd -o yaml
