@@ -38,6 +38,11 @@ output "trivy_scanner_role_arn" {
   value       = aws_iam_role.irsa["trivy_scanner"].arn
 }
 
+output "ebs_csi_driver_role_arn" {
+  description = "IRSA role ARN for EBS CSI Driver"
+  value       = aws_iam_role.irsa["ebs_csi_driver"].arn
+}
+
 # Map of all roles for easy iteration
 output "all_irsa_roles" {
   description = "Map of all IRSA role names to ARNs"

@@ -10,14 +10,15 @@ locals {
 
   # Service account namespaces and names
   service_accounts = {
-    nginx_ingress = { namespace = "ingress-nginx", name = "ingress-nginx" }
-    prometheus    = { namespace = "monitoring", name = "prometheus" }
-    grafana       = { namespace = "monitoring", name = "grafana" }
-    falco         = { namespace = "falco", name = "falco" }
-    kyverno       = { namespace = "kyverno", name = "kyverno" }
-    cert_manager  = { namespace = "cert-manager", name = "cert-manager" }
-    external_dns  = { namespace = "external-dns", name = "external-dns" }
-    trivy_scanner = { namespace = "trivy-system", name = "trivy-scanner" }
+    nginx_ingress   = { namespace = "ingress-nginx", name = "ingress-nginx" }
+    prometheus      = { namespace = "monitoring", name = "prometheus" }
+    grafana         = { namespace = "monitoring", name = "grafana" }
+    falco           = { namespace = "falco", name = "falco" }
+    kyverno         = { namespace = "kyverno", name = "kyverno" }
+    cert_manager    = { namespace = "cert-manager", name = "cert-manager" }
+    external_dns    = { namespace = "external-dns", name = "external-dns" }
+    trivy_scanner   = { namespace = "trivy-system", name = "trivy-scanner" }
+    ebs_csi_driver  = { namespace = "kube-system", name = "ebs-csi-controller-sa" }
   }
 }
 
@@ -321,6 +322,34 @@ resource "aws_iam_role_policy" "trivy_scanner" {
   })
 }
 
+# EBS CSI Driver - Persistent volume management
+resource "aws_iam_role_policy" "ebs_csi_driver" {
+  role = aws_iam_role.irsa["ebs_csi_driver"].name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ec2:AttachVolume",
+          "ec2:CreateSnapshot",
+          "ec2:CreateTags",
+          "ec2:CreateVolume",
+          "ec2:DeleteSnapshot",
+          "ec2:DeleteTags",
+          "ec2:DeleteVolume",
+          "ec2:DescribeInstances",
+          "ec2:DescribeSnapshots",
+          "ec2:DescribeTags",
+          "ec2:DescribeVolumes",
+          "ec2:DetachVolume"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 # =========================================================================
 # GITHUB ACTIONS OIDC ROLES (for CI/CD pipelines)
 # These use GitHub's OIDC provider, not EKS OIDC
@@ -338,7 +367,7 @@ data "aws_iam_policy_document" "github_actions_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:faiz425/EKS-Project:*"]
+      values   = ["repo:Faiz425/FinGuard-EKS:*"]
     }
   }
 }
