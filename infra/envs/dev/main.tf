@@ -35,6 +35,12 @@ variable "node_capacity_type" {
   default     = "ON_DEMAND"
 }
 
+variable "grafana_admin_password" {
+  description = "Grafana admin password (sensitive)"
+  type        = string
+  sensitive   = true
+}
+
 # ─── Kubernetes provider (configured after EKS cluster exists) ───
 provider "kubernetes" {
   host                   = module.eks.cluster_endpoint
@@ -114,6 +120,61 @@ module "ecr" {
   }
 }
 
+# ─── NGINX Ingress Controller (Community NGINX, not ALB) ───
+module "nginx_ingress_controller" {
+  source        = "../../modules/nginx-ingress-controller"
+  project_name  = "finguard"
+  environment   = "dev"
+  namespace     = "ingress-nginx"
+  chart_version = "4.11.3"
+  replica_count = 1
+}
+
+# ─── CertManager Module ───
+module "cert_manager" {
+  source                 = "../../modules/cert-manager"
+  cluster_name           = module.eks.cluster_id
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_certificate_authority_data
+  cert_manager_role_arn  = module.iam.cert_manager_role_arn
+  project_name           = "finguard"
+  environment            = "dev"
+  namespace              = "cert-manager"
+  chart_version          = "v1.16.1"
+}
+
+# ─── ExternalDNS Module ───
+module "external_dns" {
+  source                 = "../../modules/external-dns"
+  cluster_name           = module.eks.cluster_id
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_certificate_authority_data
+  external_dns_role_arn  = module.iam.external_dns_role_arn
+  vpc_id                 = module.vpc.vpc_id
+  project_name           = "finguard"
+  environment            = "dev"
+  namespace              = "external-dns"
+  chart_version          = "1.15.0"
+  # Use private hosted zone for dev (no public domain cost)
+  domain_filter = "finguard.local"
+  txt_owner_id  = "finguard-dev"
+}
+
+# ─── ArgoCD Module ───
+module "argocd" {
+  source                 = "../../modules/argocd"
+  cluster_name           = module.eks.cluster_id
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_certificate_authority_data
+  project_name           = "finguard"
+  environment            = "dev"
+  namespace              = "argocd"
+  chart_version          = "7.7.12"
+  # Public repo - no credentials needed for GitOps
+  repo_url  = "https://github.com/Faiz425/FinGuard-EKS"
+  repo_path = "deploy/argocd/applications"
+}
+
 # ─── Monitoring Module ───
 module "monitoring" {
   source                 = "../../modules/monitoring"
@@ -125,27 +186,14 @@ module "monitoring" {
   project_name           = "finguard"
   environment            = "dev"
   namespace              = "monitoring"
-  prometheus_version     = "25.25.0"
+  # kube-prometheus-stack version (includes Prometheus, Grafana, AlertManager, node-exporter, kube-state-metrics)
+  chart_version          = "67.0.0"
   retention_days         = "15d"
   storage_size           = "10Gi"
+  grafana_admin_password = var.grafana_admin_password
+
+  # No implicit dependency on nginx_ingress - monitoring is independent
 }
-
-# ─── NGINX Ingress (AWS Load Balancer Controller) ───
-module "nginx_ingress" {
-  source                 = "../../modules/nginx-ingress"
-  cluster_name           = module.eks.cluster_id
-  cluster_endpoint       = module.eks.cluster_endpoint
-  cluster_ca_certificate = module.eks.cluster_certificate_authority_data
-  nginx_ingress_role_arn = module.iam.nginx_ingress_role_arn
-  vpc_id                 = module.vpc.vpc_id
-  project_name           = "finguard"
-  environment            = "dev"
-  namespace              = "kube-system"
-  chart_version          = "1.8.0"
-  replica_count          = 1
-}
-
-
 
 # Outputs for other modules
 output "vpc_id" {
