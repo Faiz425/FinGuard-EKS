@@ -1,0 +1,20 @@
+# Stage 2 Variables - Populate these from Stage 1 outputs
+# Run: terraform output -json (in stage1-aws) then fill these values
+
+cluster_name                        = "finguard-dev"
+cluster_endpoint                    = "https://<cluster-endpoint>.eu-west-2.eks.amazonaws.com"
+cluster_certificate_authority_data  = "<base64-encoded-ca-cert>"
+cluster_oidc_issuer_url             = "https://oidc.eks.eu-west-2.amazonaws.com/id/<oidc-id>"
+vpc_id                              = "vpc-<vpc-id>"
+private_subnet_ids                  = ["subnet-<private-1>", "subnet-<private-2>"]
+public_subnet_ids                   = ["subnet-<public-1>", "subnet-<public-2>"]
+
+# IRSA Role ARNs (from Stage 1 iam module outputs)
+nginx_ingress_role_arn              = "arn:aws:iam::<account-id>:role/finguard-dev-nginx_ingress"
+prometheus_role_arn                 = "arn:aws:iam::<account-id>:role/finguard-dev-prometheus"
+grafana_role_arn                    = "arn:aws:iam::<account-id>:role/finguard-dev-grafana"
+cert_manager_role_arn               = "arn:aws:iam::<account-id>:role/finguard-dev-cert_manager"
+external_dns_role_arn               = "arn:aws:iam::<account-id>:role/finguard-dev-external_dns"
+
+# Grafana admin password (set via environment variable or tfvars)
+# grafana_admin_password = "changeme"
