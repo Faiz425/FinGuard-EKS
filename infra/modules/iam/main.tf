@@ -20,9 +20,39 @@ locals {
     trivy_scanner  = { namespace = "trivy-system", name = "trivy-scanner" }
     ebs_csi_driver = { namespace = "kube-system", name = "ebs-csi-controller-sa" }
   }
+
+  # GitHub Actions role names (managed by bootstrap, not this module)
+  github_actions_role_names = {
+    tf_plan    = "${var.project_name}-${var.environment}-github-actions-tf-plan"
+    tf_apply   = "${var.project_name}-${var.environment}-github-actions-tf-apply"
+    tf_destroy = "${var.project_name}-${var.environment}-github-actions-tf-destroy"
+    ecr_push   = "${var.project_name}-${var.environment}-github-actions-ecr-push"
+    eks_deploy = "${var.project_name}-${var.environment}-github-actions-eks-deploy"
+  }
 }
 
 data "aws_caller_identity" "current" {}
+
+# ─── GitHub Actions Roles (read-only, managed by bootstrap) ───
+data "aws_iam_role" "github_actions_tf_plan" {
+  name = local.github_actions_role_names.tf_plan
+}
+
+data "aws_iam_role" "github_actions_tf_apply" {
+  name = local.github_actions_role_names.tf_apply
+}
+
+data "aws_iam_role" "github_actions_tf_destroy" {
+  name = local.github_actions_role_names.tf_destroy
+}
+
+data "aws_iam_role" "github_actions_ecr_push" {
+  name = local.github_actions_role_names.ecr_push
+}
+
+data "aws_iam_role" "github_actions_eks_deploy" {
+  name = local.github_actions_role_names.eks_deploy
+}
 
 data "aws_iam_policy_document" "irsa_trust" {
   for_each = local.service_accounts
@@ -351,246 +381,17 @@ resource "aws_iam_role_policy" "ebs_csi_driver" {
 }
 
 # =========================================================================
-# GITHUB ACTIONS OIDC ROLES (for CI/CD pipelines)
-# These use GitHub's OIDC provider, not EKS OIDC
+# GITHUB ACTIONS OIDC ROLES
+# These roles are managed by infra/bootstrap-github-actions (sole owner).
+# This module only outputs their ARNs for consumption by other modules.
 # =========================================================================
 
-data "aws_iam_policy_document" "github_actions_trust" {
-  statement {
-    effect = "Allow"
-    principals {
-      type        = "Federated"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"]
-    }
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
-    condition {
-      test     = "StringLike"
-      variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:Faiz425/FinGuard-EKS:*"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:aud"
-      values   = ["sts.amazonaws.com"]
-    }
-  }
-}
-
-# Terraform Plan Role - Read-only planning permissions
-resource "aws_iam_role" "github_actions_tf_plan" {
-  name               = "${var.project_name}-${var.environment}-github-actions-tf-plan"
-  description        = "GitHub Actions role for Terraform plan"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy" "github_actions_tf_plan" {
-  role = aws_iam_role.github_actions_tf_plan.name
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "ec2:Describe*",
-          "elasticloadbalancing:Describe*",
-          "ecr:Describe*",
-          "ecr:GetAuthorizationToken",
-          "ecr:ListImages",
-          "eks:DescribeCluster",
-          "eks:ListClusters",
-          "iam:GetRole",
-          "iam:ListRoles",
-          "iam:GetRolePolicy",
-          "iam:ListRolePolicies",
-          "iam:GetPolicy",
-          "iam:ListPolicies",
-          "iam:SimulatePrincipalPolicy",
-          "kms:DescribeKey",
-          "kms:ListKeys",
-          "route53:ListHostedZones",
-          "route53:ListResourceRecordSets",
-          "s3:GetObject",
-          "s3:ListBucket",
-          "ssm:GetParameter",
-          "ssm:GetParameters",
-          "ssm:GetParametersByPath",
-          "sts:GetCallerIdentity"
-        ]
-        Resource = "*"
-      }
-    ]
-  })
-}
-
-# Terraform Apply Role - Full infrastructure management
-resource "aws_iam_role" "github_actions_tf_apply" {
-  name               = "${var.project_name}-${var.environment}-github-actions-tf-apply"
-  description        = "GitHub Actions role for Terraform apply"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy" "github_actions_tf_apply" {
-  role = aws_iam_role.github_actions_tf_apply.name
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "ec2:*",
-          "elasticloadbalancing:*",
-          "autoscaling:*",
-          "ecr:*",
-          "eks:*",
-          "iam:*",
-          "kms:*",
-          "route53:*",
-          "s3:*",
-          "ssm:*",
-          "cloudformation:*",
-          "logs:*",
-          "events:*",
-          "sns:*",
-          "sqs:*",
-          "kinesis:*",
-          "dynamodb:*",
-          "rds:*",
-          "elasticache:*",
-          "secretsmanager:*",
-          "acm:*",
-          "shield:*",
-          "wafv2:*",
-          "globalaccelerator:*",
-          "sts:GetCallerIdentity"
-        ]
-        Resource = "*"
-      }
-    ]
-  })
-}
-
-# Terraform Destroy Role - Same as apply but separate for least privilege
-resource "aws_iam_role" "github_actions_tf_destroy" {
-  name               = "${var.project_name}-${var.environment}-github-actions-tf-destroy"
-  description        = "GitHub Actions role for Terraform destroy"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy" "github_actions_tf_destroy" {
-  role = aws_iam_role.github_actions_tf_destroy.name
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "ec2:*",
-          "elasticloadbalancing:*",
-          "autoscaling:*",
-          "ecr:*",
-          "eks:*",
-          "iam:*",
-          "kms:*",
-          "route53:*",
-          "s3:*",
-          "ssm:*",
-          "cloudformation:*",
-          "logs:*",
-          "events:*",
-          "sns:*",
-          "sqs:*",
-          "kinesis:*",
-          "dynamodb:*",
-          "rds:*",
-          "elasticache:*",
-          "secretsmanager:*",
-          "acm:*",
-          "shield:*",
-          "wafv2:*",
-          "globalaccelerator:*",
-          "sts:GetCallerIdentity"
-        ]
-        Resource = "*"
-      }
-    ]
-  })
-}
-
-# ECR Push Role - For Docker image pushes
-resource "aws_iam_role" "github_actions_ecr_push" {
-  name               = "${var.project_name}-${var.environment}-github-actions-ecr-push"
-  description        = "GitHub Actions role for ECR image push"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy" "github_actions_ecr_push" {
-  role = aws_iam_role.github_actions_ecr_push.name
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "ecr:GetAuthorizationToken",
-          "ecr:BatchCheckLayerAvailability",
-          "ecr:CompleteLayerUpload",
-          "ecr:InitiateLayerUpload",
-          "ecr:PutImage",
-          "ecr:UploadLayerPart",
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer",
-          "ecr:DescribeImages",
-          "ecr:DescribeRepositories",
-          "ecr:ListImages",
-          "ecr:ListTagsForResource",
-          "ecr:TagResource",
-          "ecr:UntagResource"
-        ]
-        Resource = [
-          "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}/*"
-        ]
-      }
-    ]
-  })
-}
-
-# EKS Deploy Role - For kubectl/helm deployments
-resource "aws_iam_role" "github_actions_eks_deploy" {
-  name               = "${var.project_name}-${var.environment}-github-actions-eks-deploy"
-  description        = "GitHub Actions role for EKS deployment"
-  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy" "github_actions_eks_deploy" {
-  role = aws_iam_role.github_actions_eks_deploy.name
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "eks:DescribeCluster",
-          "eks:ListClusters",
-          "eks:AccessKubernetesApi",
-          "ssm:GetParameter",
-          "ssm:GetParameters",
-          "ecr:GetAuthorizationToken",
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer",
-          "ecr:DescribeImages",
-          "ecr:DescribeRepositories",
-          "ecr:ListImages",
-          "sts:GetCallerIdentity"
-        ]
-        Resource = "*"
-      }
-    ]
-  })
-}
+# The bootstrap module creates these roles with role-specific trust policies:
+# - tf-plan: repo:Faiz425/FinGuard-EKS:ref:refs/heads/main, repo:Faiz425/FinGuard-EKS:pull_request
+# - tf-apply: repo:Faiz425/FinGuard-EKS:environment:dev
+# - tf-destroy: repo:Faiz425/FinGuard-EKS:environment:dev
+# - ecr-push: repo:Faiz425/FinGuard-EKS:ref:refs/heads/main
+# - eks-deploy: repo:Faiz425/FinGuard-EKS:ref:refs/heads/main
+#
+# The roles are imported into the bootstrap Terraform state.
+# This module uses data sources to read the existing role ARNs.
