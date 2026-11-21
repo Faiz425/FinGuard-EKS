@@ -25,3 +25,11 @@ kubeconfig.*
 Thumbs.db
 .vscode/
 .idea/
+
+# Terraform generated files and sensitive local data
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/tfplan*
+**/terraform.tfvars
+infra/bootstrap-github-actions/bootstrap-state-backup.json
