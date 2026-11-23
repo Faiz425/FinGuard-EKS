@@ -6,7 +6,7 @@ metadata:
   labels:
     argocd.argoproj.io/instance: argocd
   finalizers:
-    - resources-finalizer.argocd.argoproj.io
+    - resources-finalizer.argoproj.io
 spec:
   project: finguard
   source:

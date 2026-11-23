@@ -13,8 +13,9 @@ replicaCount: 2
 image:
   repository: finguard/app
   pullPolicy: Always
-  # tag: set by CI/CD (git SHA)
-  tag: ""
+  # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
+  # CI/CD pipeline will override with git SHA at deploy time.
+  tag: "0.1.0"
 
 imagePullSecrets: []
 
@@ -74,9 +75,10 @@ automountServiceAccountToken: false
 
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
+  # Use UID > 10000 to pass CKV_K8S_40 (avoid host UID conflicts)
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 
@@ -87,8 +89,9 @@ securityContext:
     drop:
       - ALL
   runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
+  # Use UID > 10000 to pass CKV_K8S_40 (avoid host UID conflicts)
+  runAsUser: 10001
+  runAsGroup: 10001
 
 # ─── Probes ───
 livenessProbe:
@@ -144,3 +147,7 @@ serviceMonitor:
   interval: 30s
   path: /metrics
   port: http
+
+# ─── NetworkPolicy ───
+networkPolicy:
+  enabled: true

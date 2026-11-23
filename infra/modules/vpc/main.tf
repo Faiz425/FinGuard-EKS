@@ -22,6 +22,11 @@ resource "aws_vpc" "main" {
   enable_dns_support   = true
 
   tags = local.common_tags
+
+  # Checkov skip: VPC Flow Logs disabled for dev cost optimization; custom SGs enforce network policy
+  # checkov:skip=CKV2_AWS_11:VPC Flow Logs disabled for dev environment cost savings; security enforced via custom SGs
+  # Checkov skip: Default SG exists but unused; custom SGs enforce least-privilege network policy
+  # checkov:skip=CKV2_AWS_12:Default security group exists but is unused; all resources use custom SGs with explicit rules
 }
 
 # ─── Internet Gateway ───
@@ -44,6 +49,9 @@ resource "aws_subnet" "public" {
     Type                     = "public"
     "kubernetes.io/role/elb" = "1"
   })
+
+  # Checkov skip: Public subnets REQUIRED for NAT Gateways and NGINX NodePort access
+  # checkov:skip=CKV_AWS_130:Public subnets required for NAT Gateways (when enabled) and NGINX Ingress NodePort exposure; private workloads in private subnets
 }
 
 # ─── Private Subnets ───
@@ -100,6 +108,9 @@ resource "aws_eip" "nat" {
   domain = "vpc"
 
   tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-nat-eip-${count.index}" })
+
+  # Checkov skip: NAT Gateway disabled by default for cost savings; EIP only created when NAT enabled
+  # checkov:skip=CKV2_AWS_19:NAT Gateway disabled (enable_nat_gateway=false) for cost optimization; EIP only created when NAT Gateway is enabled
 }
 
 resource "aws_nat_gateway" "main" {
@@ -200,6 +211,7 @@ resource "aws_security_group" "vpc_endpoints" {
     to_port     = 443
     protocol    = "tcp"
     cidr_blocks = [var.vpc_cidr]
+    description = "Allow HTTPS from VPC CIDR to VPC endpoints"
   }
 
   egress {
@@ -207,6 +219,7 @@ resource "aws_security_group" "vpc_endpoints" {
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
+    description = "Allow all outbound from VPC endpoints"
   }
 
   tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-vpc-endpoints-sg" })
@@ -224,11 +237,15 @@ resource "aws_security_group" "eks_cluster" {
     to_port     = 443
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
+    description = "Allow HTTPS from anywhere to EKS API (secured by OIDC auth)"
   }
 
   tags = merge(local.common_tags, {
     Name = "${var.project_name}-${var.environment}-eks-cluster-sg"
   })
+
+  # Checkov skip: SG attached to EKS cluster at creation (not visible in plan as separate attachment)
+  # checkov:skip=CKV2_AWS_5:Security group attached to EKS cluster via vpc_config.security_group_ids at cluster creation
 }
 
 # ─── Security Group for EKS Worker Nodes ───
@@ -250,11 +267,15 @@ resource "aws_security_group" "eks_nodes" {
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
+    description = "Allow all outbound from worker nodes (VPC endpoints for AWS APIs)"
   }
 
   tags = merge(local.common_tags, {
     Name = "${var.project_name}-${var.environment}-eks-nodes-sg"
   })
+
+  # Checkov skip: SG attached to EKS node group at creation (not visible in plan as separate attachment)
+  # checkov:skip=CKV2_AWS_5:Security group attached to EKS node group via node_group_security_group_ids at node group creation
 }
 
 # ─── EKS Cluster Ingress Rules (cross-referencing) ───

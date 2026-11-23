@@ -1,4 +1,4 @@
-name: Pipeline 1 - Terraform CI/CD
+name: Pipeline 1 - Terraform CI/CD (Staged)
 
 on:
   push:
@@ -20,7 +20,14 @@ on:
         type: choice
         options:
           - dev
-          - staging
+      stage:
+        description: 'Terraform stage to operate on'
+        required: true
+        default: 'stage1-aws'
+        type: choice
+        options:
+          - stage1-aws
+          - stage2-k8s
       action:
         description: 'Terraform action'
         required: true
@@ -40,15 +47,16 @@ permissions:
 env:
   AWS_REGION: eu-west-2
   TF_VERSION: 1.10.0
+  TF_STATE_BUCKET: finguard-terraform-state-113462084471
 
 jobs:
   # =========================================================================
-  # JOB 1: Terraform Format & Validate
+  # JOB 1: Terraform Format & Validate (all configurations)
   # =========================================================================
   tf-format-validate:
     name: Format & Validate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -63,14 +71,34 @@ jobs:
           cd infra
           terraform fmt -check -recursive -diff
 
-      - name: Terraform Init (per environment)
+      - name: Terraform Init (bootstrap) - no backend
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
-          terraform init
+          cd infra/bootstrap-github-actions
+          terraform init -backend=false
 
-      - name: Terraform Validate
+      - name: Terraform Validate (bootstrap)
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          cd infra/bootstrap-github-actions
+          terraform validate
+
+      - name: Terraform Init (stage1-aws) - no backend
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          terraform init -backend=false
+
+      - name: Terraform Validate (stage1-aws)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          terraform validate
+
+      - name: Terraform Init (stage2-k8s) - no backend
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform init -backend=false
+
+      - name: Terraform Validate (stage2-k8s)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
           terraform validate
 
   # =========================================================================
@@ -93,17 +121,16 @@ jobs:
 
       - name: Install Checkov
         run: |
-          pip install --no-cache-dir checkov==3.2.20
+          pip install --no-cache-dir checkov==2.3.217
 
       - name: Run Checkov on Terraform
         id: checkov
-        continue-on-error: true
         run: |
           checkov -d infra/ --framework terraform \
             --compact --quiet \
             --output json --output-file checkov-results.json \
             --output sarif --output-file checkov-results.sarif \
-            --skip-download || true
+            --skip-download
 
       - name: Upload Checkov Results
         uses: actions/upload-artifact@v4
@@ -127,16 +154,17 @@ jobs:
             SKIPPED=$(jq '.summary.skipped' checkov-results.json)
             echo "Checkov Results: Passed: $PASSED | Failed: $FAILED | Skipped: $SKIPPED"
             if [ "$FAILED" -gt 0 ]; then
-              echo "::warning::Checkov found $FAILED failed checks"
+              echo "::error::Checkov found $FAILED failed checks"
               jq -r '.results.failed_checks[] | "\(.file_path):\(.file_line_range[0]) - \(.check_name) - \(.check_id)"' checkov-results.json | head -20
+              exit 1
             fi
           fi
 
   # =========================================================================
-  # JOB 3: Terraform Plan
+  # JOB 3: Terraform Plan (Stage 1 - AWS Infrastructure)
   # =========================================================================
-  tf-plan:
-    name: Terraform Plan
+  tf-plan-stage1:
+    name: Terraform Plan (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
@@ -160,30 +188,34 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      - name: Terraform Init
+      - name: Terraform Init (stage1-aws)
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
           terraform init
 
-      - name: Terraform Plan
+      - name: Terraform Plan (stage1-aws)
         id: plan
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
-          # Use -detailed-exitcode to distinguish: 0=no changes, 1=error, 2=changes
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          set +e
           terraform plan -detailed-exitcode -out=tfplan -no-color
           PLAN_EXIT=$?
+          set -e
           echo "plan_file=tfplan" >> $GITHUB_OUTPUT
           if [ $PLAN_EXIT -eq 2 ]; then
             echo "has_changes=true" >> $GITHUB_OUTPUT
-          else
+          elif [ $PLAN_EXIT -eq 0 ]; then
             echo "has_changes=false" >> $GITHUB_OUTPUT
+          else
+            echo "::error::Terraform plan failed with exit code $PLAN_EXIT"
+            exit $PLAN_EXIT
           fi
 
       - name: Upload Plan Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: terraform-plan-${{ github.event.inputs.environment || 'dev' }}
-          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/tfplan
+          name: terraform-plan-stage1-${{ github.event.inputs.environment || 'dev' }}
+          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws/tfplan
           retention-days: 7
 
       - name: Comment PR with Plan Summary
@@ -191,25 +223,22 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const fs = require('fs');
-            const planOutput = fs.readFileSync('infra/envs/${{ github.event.inputs.environment || 'dev' }}/tfplan', 'utf8');
-            // Note: binary plan file, would need terraform show for readable output
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '## Terraform Plan Summary\n\nPlan generated for environment: `${{ github.event.inputs.environment || 'dev' }}`.\n\nChanges detected: `${{ steps.plan.outputs.has_changes }}`\n\nRun `terraform show` on the plan artifact for details.'
+              body: '## Terraform Plan Summary (Stage 1 - AWS)\n\nPlan generated for environment: `${{ github.event.inputs.environment || 'dev' }}`.\n\nChanges detected: `${{ steps.plan.outputs.has_changes }}`\n\nRun `terraform show` on the plan artifact for details.'
             })
 
   # =========================================================================
-  # JOB 4: Terraform Apply (Manual Approval)
+  # JOB 4: Terraform Apply (Stage 1 - AWS Infrastructure) - Manual Approval
   # =========================================================================
-  tf-apply:
-    name: Terraform Apply
+  tf-apply-stage1:
+    name: Terraform Apply (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: tf-plan
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply'
+    needs: tf-plan-stage1
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage1-aws' && github.event.inputs.action == 'apply'
     environment: ${{ github.event.inputs.environment || 'dev' }}
     steps:
       - name: Checkout repository
@@ -230,28 +259,33 @@ jobs:
       - name: Download Plan Artifact
         uses: actions/download-artifact@v4
         with:
-          name: terraform-plan-${{ github.event.inputs.environment || 'dev' }}
-          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          name: terraform-plan-stage1-${{ github.event.inputs.environment || 'dev' }}
+          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
 
-      - name: Terraform Apply
+      - name: Terraform Init (stage1-aws)
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          terraform init
+
+      - name: Terraform Apply (stage1-aws)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
           terraform apply -auto-approve tfplan
 
       - name: Verify Deployment
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
           terraform output
 
   # =========================================================================
-  # JOB 5: Terraform Destroy (Manual Approval)
+  # JOB 5: Terraform Destroy (Stage 1 - AWS Infrastructure) - Manual Approval
   # =========================================================================
-  tf-destroy:
-    name: Terraform Destroy
+  tf-destroy-stage1:
+    name: Terraform Destroy (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: tf-plan
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy'
+    needs: tf-plan-stage1
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage1-aws' && github.event.inputs.action == 'destroy'
     environment: ${{ github.event.inputs.environment || 'dev' }}
     steps:
       - name: Checkout repository
@@ -269,12 +303,255 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      - name: Terraform Init
+      - name: Terraform Init (stage1-aws)
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
           terraform init
 
-      - name: Terraform Destroy
+      - name: Terraform Destroy (stage1-aws)
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
           terraform destroy -auto-approve
+
+  # =========================================================================
+  # JOB 6: Terraform Plan (Stage 2 - Kubernetes Platform)
+  # Runs independently after Stage 1 infrastructure exists
+  # =========================================================================
+  tf-plan-stage2:
+    name: Terraform Plan (Stage 2 - K8s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [tf-format-validate, tf-security-scan]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage2-k8s' && github.event.inputs.action == 'plan'
+    outputs:
+      plan_file: ${{ steps.plan.outputs.plan_file }}
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-plan
+          aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Generate tfvars from Stage 1 Remote State
+        id: gen-tfvars
+        run: |
+          # Initialize Stage 1 backend to read outputs from remote state
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          terraform init
+
+          # Retrieve Stage 1 outputs as JSON (sensitive values included but not printed)
+          terraform output -json > /tmp/stage1-outputs.json
+
+          # Extract only the variables required by Stage 2
+          cat /tmp/stage1-outputs.json | jq -r '
+            to_entries[] |
+            select(.key | IN(
+              "vpc_id",
+              "private_subnet_ids",
+              "public_subnet_ids",
+              "cluster_name",
+              "cluster_endpoint",
+              "cluster_certificate_authority_data",
+              "cluster_oidc_issuer_url",
+              "nginx_ingress_role_arn",
+              "prometheus_role_arn",
+              "grafana_role_arn",
+              "cert_manager_role_arn",
+              "external_dns_role_arn"
+            )) |
+            "\(.key) = \(.value.value | @json)"
+          ' > /tmp/stage2-generated.tfvars
+
+          # Grafana admin password from GitHub environment secret (not printed)
+          if [ -n "${{ secrets.GRAFANA_ADMIN_PASSWORD }}" ]; then
+            echo "grafana_admin_password = \"${{ secrets.GRAFANA_ADMIN_PASSWORD }}\"" >> /tmp/stage2-generated.tfvars
+          else
+            echo "::error::GRAFANA_ADMIN_PASSWORD secret not configured for environment '${{ github.event.inputs.environment || 'dev' }}'"
+            exit 1
+          fi
+
+          echo "Generated Stage 2 tfvars (sensitive values omitted from log):"
+          cat /tmp/stage2-generated.tfvars | grep -v "_password\|certificate_authority_data"
+
+      - name: Terraform Init (stage2-k8s)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform init
+
+      - name: Terraform Plan (stage2-k8s)
+        id: plan
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          set +e
+          terraform plan -detailed-exitcode -out=tfplan -no-color \
+            -var-file=/tmp/stage2-generated.tfvars
+          PLAN_EXIT=$?
+          set -e
+          echo "plan_file=tfplan" >> $GITHUB_OUTPUT
+          if [ $PLAN_EXIT -eq 2 ]; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+          elif [ $PLAN_EXIT -eq 0 ]; then
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+          else
+            echo "::error::Terraform plan failed with exit code $PLAN_EXIT"
+            exit $PLAN_EXIT
+          fi
+
+      - name: Upload Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-stage2-${{ github.event.inputs.environment || 'dev' }}
+          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s/tfplan
+          retention-days: 7
+
+  # =========================================================================
+  # JOB 7: Terraform Apply (Stage 2 - Kubernetes Platform) - Manual Approval
+  # Runs independently after Stage 1 infrastructure exists
+  # =========================================================================
+  tf-apply-stage2:
+    name: Terraform Apply (Stage 2 - K8s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [tf-format-validate, tf-security-scan]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage2-k8s' && github.event.inputs.action == 'apply'
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-apply
+          aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
+
+      - name: Download Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-stage2-${{ github.event.inputs.environment || 'dev' }}
+          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+
+      - name: Generate tfvars from Stage 1 Remote State
+        id: gen-tfvars
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          terraform init
+          terraform output -json > /tmp/stage1-outputs.json
+
+          cat /tmp/stage1-outputs.json | jq -r '
+            to_entries[] |
+            select(.key | IN(
+              "vpc_id",
+              "private_subnet_ids",
+              "public_subnet_ids",
+              "cluster_name",
+              "cluster_endpoint",
+              "cluster_certificate_authority_data",
+              "cluster_oidc_issuer_url",
+              "nginx_ingress_role_arn",
+              "prometheus_role_arn",
+              "grafana_role_arn",
+              "cert_manager_role_arn",
+              "external_dns_role_arn"
+            )) |
+            "\(.key) = \(.value.value | @json)"
+          ' > /tmp/stage2-generated.tfvars
+
+          if [ -n "${{ secrets.GRAFANA_ADMIN_PASSWORD }}" ]; then
+            echo "grafana_admin_password = \"${{ secrets.GRAFANA_ADMIN_PASSWORD }}\"" >> /tmp/stage2-generated.tfvars
+          else
+            echo "::error::GRAFANA_ADMIN_PASSWORD secret not configured for environment '${{ github.event.inputs.environment || 'dev' }}'"
+            exit 1
+          fi
+
+      - name: Terraform Init (stage2-k8s)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform init
+
+      - name: Terraform Apply (stage2-k8s)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform apply -auto-approve tfplan
+
+      - name: Verify Deployment
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform output
+
+  # =========================================================================
+  # JOB 8: Terraform Destroy (Stage 2 - Kubernetes Platform) - Manual Approval
+  # Runs independently after Stage 1 infrastructure exists
+  # =========================================================================
+  tf-destroy-stage2:
+    name: Terraform Destroy (Stage 2 - K8s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [tf-format-validate, tf-security-scan]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage2-k8s' && github.event.inputs.action == 'destroy'
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-destroy
+          aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
+
+      - name: Generate tfvars from Stage 1 Remote State
+        id: gen-tfvars
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
+          terraform init
+          terraform output -json > /tmp/stage1-outputs.json
+
+          cat /tmp/stage1-outputs.json | jq -r '
+            to_entries[] |
+            select(.key | IN(
+              "vpc_id",
+              "private_subnet_ids",
+              "public_subnet_ids",
+              "cluster_name",
+              "cluster_endpoint",
+              "cluster_certificate_authority_data",
+              "cluster_oidc_issuer_url",
+              "nginx_ingress_role_arn",
+              "prometheus_role_arn",
+              "grafana_role_arn",
+              "cert_manager_role_arn",
+              "external_dns_role_arn"
+            )) |
+            "\(.key) = \(.value.value | @json)"
+          ' > /tmp/stage2-generated.tfvars
+
+          if [ -n "${{ secrets.GRAFANA_ADMIN_PASSWORD }}" ]; then
+            echo "grafana_admin_password = \"${{ secrets.GRAFANA_ADMIN_PASSWORD }}\"" >> /tmp/stage2-generated.tfvars
+          else
+            echo "::error::GRAFANA_ADMIN_PASSWORD secret not configured for environment '${{ github.event.inputs.environment || 'dev' }}'"
+            exit 1
+          fi
+
+      - name: Terraform Init (stage2-k8s)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform init
+
+      - name: Terraform Destroy (stage2-k8s)
+        run: |
+          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
+          terraform destroy -auto-approve \
+            -var-file=/tmp/stage2-generated.tfvars

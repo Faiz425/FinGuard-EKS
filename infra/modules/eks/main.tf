@@ -129,6 +129,11 @@ resource "aws_eks_cluster" "main" {
     aws_iam_role_policy_attachment.eks_cluster_policy,
     aws_iam_role_policy_attachment.eks_vpc_resource_controller,
   ]
+
+  # Checkov skip: Public endpoint REQUIRED for GitHub Actions OIDC kubectl/helm access (no bastion/VPN)
+  # checkov:skip=CKV_AWS_39:Public endpoint required for CI/CD access via GitHub Actions OIDC; secured by OIDC auth + RBAC
+  # Checkov skip: CI/CD runners have dynamic IPs; mitigated by OIDC authentication + namespace-scoped RBAC
+  # checkov:skip=CKV_AWS_38:Public endpoint CIDR 0.0.0.0/0 required for GitHub Actions runners; secured by OIDC + RBAC
 }
 
 # ─── EKS Managed Node Group ───

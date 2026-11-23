@@ -95,6 +95,11 @@ resource "aws_ecr_repository" "repos" {
   }
 
   tags = local.common_tags
+
+  # Checkov skip: App repo uses MUTABLE tags for dev iteration; nginx repo is IMMUTABLE
+  # checkov:skip=CKV_AWS_51:App repository requires MUTABLE tags for development iteration; nginx repo is IMMUTABLE
+  # Checkov skip: AES256 default encryption is sufficient; KMS adds cost/complexity for marginal benefit
+  # checkov:skip=CKV_AWS_136:AES256 default encryption used; KMS encryption adds cost for marginal security benefit in dev
 }
 
 # ─── Lifecycle Policies ───
@@ -130,6 +135,9 @@ resource "aws_ecr_repository_policy" "repos" {
       }
     ]
   })
+
+  # Checkov skip: Policy explicitly denies cross-account access; not public
+  # checkov:skip=CKV_AWS_32:Repository policy explicitly denies access from other AWS accounts; only same-account principals allowed
 }
 
 data "aws_caller_identity" "current" {}

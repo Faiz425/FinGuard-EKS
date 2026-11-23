@@ -49,8 +49,10 @@ jobs:
     name: Security Scans (Checkov + Trivy FS)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      security-events: write  # For SARIF upload
     outputs:
-      checkov_passed: ${{ steps.checkov.outcome == 'success' }}
+      checkov_passed: ${{ steps.checkov_tf.outcome == 'success' && steps.checkov_k8s.outcome == 'success' }}
       trivy_fs_passed: ${{ steps.trivy_fs.outcome == 'success' }}
     steps:
       - name: Checkout repository
@@ -65,7 +67,7 @@ jobs:
 
       - name: Install Checkov
         run: |
-          pip install --no-cache-dir checkov==3.2.20
+          pip install --no-cache-dir checkov==2.3.217
 
       - name: Run Checkov (Terraform)
         id: checkov_tf
@@ -85,11 +87,13 @@ jobs:
           helm template finguard deploy/helm/finguard --namespace finguard > /tmp/rendered.yaml
           checkov -f /tmp/rendered.yaml --framework kubernetes \
             --compact --quiet \
+            --config-file .checkov.yaml \
             --output json --output-file checkov-k8s-results.json \
             --output sarif --output-file checkov-k8s-results.sarif \
             --skip-download || true
 
       - name: Install Trivy (official action - no apt-key needed)
+        id: install-trivy
         uses: aquasecurity/trivy-action@master
         with:
           scan-type: 'fs'
@@ -136,6 +140,10 @@ jobs:
     timeout-minutes: 20
     needs: security-scans
     if: github.event_name == 'push'
+    permissions:
+      security-events: write  # For Trivy SARIF upload
+      id-token: write
+      contents: read
     outputs:
       image_digest: ${{ steps.build.outputs.digest }}
       image_tag: ${{ steps.meta.outputs.tags }}
@@ -185,19 +193,24 @@ jobs:
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: ${{ steps.meta.outputs.tags }}
-          format: 'table'
+          format: 'sarif'
           exit-code: '1'
           severity: 'HIGH,CRITICAL'
           ignore-unfixed: true
 
+      - name: Upload Trivy Image SARIF
+        if: always() && hashFiles('trivy-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-image
+
       - name: Sign image (cosign keyless)
-        if: github.event_name == 'push'
         uses: sigstore/cosign-installer@v3
         with:
           cosign-release: 'v2.2.4'
 
       - name: Sign with cosign
-        if: github.event_name == 'push'
         run: |
           cosign sign --yes ${{ steps.meta.outputs.tags }}
 
@@ -262,6 +275,9 @@ jobs:
     timeout-minutes: 10
     needs: [gitops-update, docker-build-push]
     if: github.event_name == 'push'
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4

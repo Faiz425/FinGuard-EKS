@@ -6,7 +6,7 @@ metadata:
   labels:
     argocd.argoproj.io/instance: argocd
   finalizers:
-    - resources-finalizer.argocd.argoproj.io
+    - resources-finalizer.argoproj.io
 spec:
   project: finguard
   source:
@@ -14,8 +14,6 @@ spec:
     targetRevision: 67.0.0
     chart: kube-prometheus-stack
     helm:
-      valueFiles:
-        - values.yaml
       parameters:
         - name: prometheus.serviceAccount.create
           value: "false"
