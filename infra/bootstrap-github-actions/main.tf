@@ -787,7 +787,7 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
 }
 
 # =========================================================================
-# TERRAFORM DESTROY ROLE - Same permissions as apply but restricted to 'dev' environment
+# TERRAFORM DESTROY ROLE - Narrow permissions scoped to project resources only
 # =========================================================================
 resource "aws_iam_role" "github_actions_tf_destroy" {
   name               = "finguard-dev-github-actions-tf-destroy"
@@ -801,34 +801,23 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      # VPC & Networking - delete only project-tagged resources
       {
-        Sid    = "FullProjectResourceDeletion"
+        Sid    = "VPCDestroy"
         Effect = "Allow"
         Action = [
-          "ec2:*",
-          "elasticloadbalancing:*",
-          "autoscaling:*",
-          "ecr:*",
-          "eks:*",
-          "iam:*",
-          "kms:*",
-          "route53:*",
-          "s3:*",
-          "ssm:*",
-          "cloudformation:*",
-          "logs:*",
-          "events:*",
-          "sns:*",
-          "sqs:*",
-          "kinesis:*",
-          "dynamodb:*",
-          "rds:*",
-          "elasticache:*",
-          "secretsmanager:*",
-          "acm:*",
-          "shield:*",
-          "wafv2:*",
-          "globalaccelerator:*"
+          "ec2:DeleteVpc",
+          "ec2:DeleteSubnet",
+          "ec2:DeleteInternetGateway",
+          "ec2:DeleteRouteTable",
+          "ec2:DeleteRoute",
+          "ec2:DeleteSecurityGroup",
+          "ec2:DeleteVpcEndpoints",
+          "ec2:DetachInternetGateway",
+          "ec2:DisassociateRouteTable",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupEgress",
+          "ec2:ModifyVpcEndpoint"
         ]
         Resource = "*"
         Condition = {
@@ -837,6 +826,100 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           }
         }
       },
+      # ELB - delete only project-tagged resources
+      {
+        Sid    = "ELBDestroy"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:DeleteLoadBalancer",
+          "elasticloadbalancing:DeleteListener",
+          "elasticloadbalancing:DeleteTargetGroup",
+          "elasticloadbalancing:DeregisterTargets",
+          "elasticloadbalancing:RemoveTags"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # EKS - delete cluster, node group, addons (cluster-scoped)
+      {
+        Sid    = "EKSDestroyCluster"
+        Effect = "Allow"
+        Action = [
+          "eks:DeleteCluster",
+          "eks:DeleteNodegroup",
+          "eks:DeleteAddon",
+          "eks:UntagResource"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
+      },
+      # EKS Access Entries - delete project-tagged entries
+      {
+        Sid    = "EKSAccessEntryDestroy"
+        Effect = "Allow"
+        Action = [
+          "eks:DeleteAccessEntry",
+          "eks:DisassociateAccessPolicy"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:access-entry/finguard-dev/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # IAM - delete only project roles/policies
+      {
+        Sid    = "IAMDestroy"
+        Effect = "Allow"
+        Action = [
+          "iam:DeleteRole",
+          "iam:DeletePolicy",
+          "iam:DeleteRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:UntagRole"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
+        ]
+      },
+      # ECR - delete only project repositories
+      {
+        Sid    = "ECRDestroy"
+        Effect = "Allow"
+        Action = [
+          "ecr:DeleteRepository",
+          "ecr:DeleteLifecyclePolicy",
+          "ecr:DeleteRepositoryPolicy",
+          "ecr:UntagResource"
+        ]
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # Route53 - delete only project-tagged hosted zones
+      {
+        Sid    = "Route53Destroy"
+        Effect = "Allow"
+        Action = [
+          "route53:DeleteHostedZone",
+          "route53:DisassociateVPCFromHostedZone"
+        ]
+        Resource = "arn:aws:route53:::hostedzone/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # S3 State Bucket - full access for cleanup (including lock files)
       {
         Sid    = "StateBucketCleanup"
         Effect = "Allow"
@@ -844,7 +927,13 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "s3:GetObject",
           "s3:PutObject",
           "s3:DeleteObject",
-          "s3:ListBucket"
+          "s3:ListBucket",
+          "s3:GetBucketVersioning",
+          "s3:PutBucketVersioning",
+          "s3:GetBucketServerSideEncryptionConfiguration",
+          "s3:GetBucketPublicAccessBlock",
+          "s3:GetLifecycleConfiguration",
+          "s3:PutLifecycleConfiguration"
         ]
         Resource = [
           "arn:aws:s3:::${local.state_bucket}",
@@ -852,6 +941,68 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "arn:aws:s3:::${local.state_bucket}/${local.state_key}.tflock",
           "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/*"
         ]
+      },
+      # KMS - schedule deletion of project-tagged keys only
+      {
+        Sid    = "KMSDestroy"
+        Effect = "Allow"
+        Action = [
+          "kms:ScheduleKeyDeletion",
+          "kms:DisableKeyRotation",
+          "kms:DeleteAlias",
+          "kms:UntagResource"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      # SSM - delete project parameters
+      {
+        Sid    = "SSMDestroy"
+        Effect = "Allow"
+        Action = [
+          "ssm:DeleteParameter",
+          "ssm:DeleteParameters"
+        ]
+        Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
+      },
+      # CloudWatch Logs - delete project log groups
+      {
+        Sid    = "CloudWatchLogsDestroy"
+        Effect = "Allow"
+        Action = [
+          "logs:DeleteLogGroup"
+        ]
+        Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
+      },
+      # Describe/List permissions for Terraform to read state during destroy
+      {
+        Sid    = "ReadForDestroy"
+        Effect = "Allow"
+        Action = [
+          "ec2:Describe*",
+          "elasticloadbalancing:Describe*",
+          "eks:Describe*",
+          "eks:List*",
+          "iam:GetRole",
+          "iam:ListRoles",
+          "iam:GetPolicy",
+          "iam:ListPolicies",
+          "ecr:DescribeRepositories",
+          "ecr:ListImages",
+          "route53:ListHostedZones",
+          "route53:GetHostedZone",
+          "kms:DescribeKey",
+          "kms:ListKeys",
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath",
+          "logs:DescribeLogGroups"
+        ]
+        Resource = "*"
       },
       {
         Sid      = "STSAndIdentity"
