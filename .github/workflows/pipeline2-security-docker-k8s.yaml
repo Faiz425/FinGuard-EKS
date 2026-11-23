@@ -52,6 +52,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -117,6 +118,7 @@ jobs:
         with:
           sarif_file: checkov-results.sarif
           category: checkov-terraform
+        continue-on-error: true
 
       - name: Upload Checkov SARIF (Kubernetes)
         if: always() && hashFiles('checkov-k8s-results.sarif') != ''
@@ -124,6 +126,7 @@ jobs:
         with:
           sarif_file: checkov-k8s-results.sarif
           category: checkov-kubernetes
+        continue-on-error: true
 
   # =========================================================================
   # JOB 2: Docker Build, Scan & Push to ECR
@@ -140,6 +143,7 @@ jobs:
       contents: read
       id-token: write
       security-events: write
+      actions: read
     outputs:
       image_digest: ${{ steps.build.outputs.digest }}
       image_tag: ${{ steps.meta.outputs.tags }}
@@ -200,6 +204,7 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
           category: trivy-image
+        continue-on-error: true
 
       - name: Sign image (cosign keyless)
         uses: sigstore/cosign-installer@v3
