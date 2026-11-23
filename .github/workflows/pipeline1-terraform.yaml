@@ -57,6 +57,8 @@ jobs:
     name: Format & Validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -109,7 +111,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      security-events: write  # Required for SARIF upload to code scanning
+      contents: read
+      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -171,6 +174,9 @@ jobs:
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       plan_file: ${{ steps.plan.outputs.plan_file }}
       has_changes: ${{ steps.plan.outputs.has_changes }}
@@ -242,6 +248,9 @@ jobs:
     needs: tf-plan-stage1
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage1-aws' && github.event.inputs.action == 'apply'
     environment: ${{ github.event.inputs.environment || 'dev' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -289,6 +298,9 @@ jobs:
     needs: tf-plan-stage1
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage1-aws' && github.event.inputs.action == 'destroy'
     environment: ${{ github.event.inputs.environment || 'dev' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -325,6 +337,9 @@ jobs:
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage2-k8s' && github.event.inputs.action == 'plan'
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       plan_file: ${{ steps.plan.outputs.plan_file }}
       has_changes: ${{ steps.plan.outputs.has_changes }}
@@ -427,6 +442,9 @@ jobs:
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage2-k8s' && github.event.inputs.action == 'apply'
     environment: ${{ github.event.inputs.environment || 'dev' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -503,6 +521,9 @@ jobs:
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'stage2-k8s' && github.event.inputs.action == 'destroy'
     environment: ${{ github.event.inputs.environment || 'dev' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
