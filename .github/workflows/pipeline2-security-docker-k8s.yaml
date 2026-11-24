@@ -166,7 +166,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.ECR_REGISTRY }}/finguard-dev/app
+          images: ${{ env.ECR_REGISTRY }}/finguard-dev-app
           tags: |
             type=ref,event=branch
             type=sha,prefix=
@@ -192,7 +192,7 @@ jobs:
         id: trivy_image
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ env.ECR_REGISTRY }}/finguard-dev/app:${{ github.event.inputs.image_tag || github.sha }}
+          image-ref: ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
           format: 'sarif'
           exit-code: '1'
           severity: 'HIGH,CRITICAL'
@@ -213,7 +213,7 @@ jobs:
 
       - name: Sign with cosign
         run: |
-          cosign sign --yes ${{ env.ECR_REGISTRY }}/finguard-dev/app:${{ github.event.inputs.image_tag || github.sha }}
+          cosign sign --yes ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
 
   # =========================================================================
   # JOB 3: GitOps Manifest Update (ArgoCD will deploy)
