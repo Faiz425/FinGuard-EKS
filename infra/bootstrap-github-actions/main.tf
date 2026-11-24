@@ -57,9 +57,12 @@ locals {
 
   github_repo = "Faiz425/FinGuard-EKS"
 
-  # State bucket and key for Terraform backend
+  # State bucket and keys for Terraform backend
   state_bucket = "finguard-terraform-state-113462084471"
-  state_key    = "envs/dev/terraform.tfstate"
+  # Stage 1 and Stage 2 use separate state keys
+  state_key_stage1    = "envs/dev/stage1-aws/terraform.tfstate"
+  state_key_stage2    = "envs/dev/stage2-k8s/terraform.tfstate"
+  state_key_bootstrap = "bootstrap-github-actions/terraform.tfstate"
 
   # GitHub OIDC subject patterns
   # Push to main branch
@@ -85,7 +88,7 @@ data "aws_iam_policy_document" "tf_plan_trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values   = [local.sub_main_push, local.sub_pr_main]
     }
@@ -246,8 +249,9 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
         ]
         Resource = [
           "arn:aws:s3:::${local.state_bucket}",
-          "arn:aws:s3:::${local.state_bucket}/${local.state_key}",
-          "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate"
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}"
         ]
       },
       {
@@ -259,8 +263,9 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "s3:DeleteObject"
         ]
         Resource = [
-          "arn:aws:s3:::${local.state_bucket}/${local.state_key}.tflock",
-          "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate.tflock"
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}.tflock"
         ]
       }
     ]
@@ -603,7 +608,9 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         ]
         Resource = [
           "arn:aws:s3:::${local.state_bucket}",
-          "arn:aws:s3:::${local.state_bucket}/${local.state_key}*"
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}*"
         ]
       },
       {
@@ -615,8 +622,9 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "s3:DeleteObject"
         ]
         Resource = [
-          "arn:aws:s3:::${local.state_bucket}/${local.state_key}.tflock",
-          "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/terraform.tfstate.tflock"
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}.tflock"
         ]
       },
 
@@ -937,8 +945,12 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
         ]
         Resource = [
           "arn:aws:s3:::${local.state_bucket}",
-          "arn:aws:s3:::${local.state_bucket}/${local.state_key}*",
-          "arn:aws:s3:::${local.state_bucket}/${local.state_key}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}.tflock",
           "arn:aws:s3:::${local.state_bucket}/bootstrap-github-actions/*"
         ]
       },
