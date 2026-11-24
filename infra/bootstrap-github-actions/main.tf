@@ -1070,8 +1070,8 @@ resource "aws_iam_role_policy" "github_actions_ecr_push" {
           "ecr:ListImages"
         ]
         Resource = [
-          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/app",
-          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/nginx"
+          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-app",
+          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-nginx"
         ]
       }
     ]
