@@ -64,13 +64,18 @@ locals {
   state_key_stage2    = "envs/dev/stage2-k8s/terraform.tfstate"
   state_key_bootstrap = "bootstrap-github-actions/terraform.tfstate"
 
-  # GitHub OIDC subject patterns
+  # GitHub OIDC subject patterns (immutable format with owner/repo IDs)
+  # Format: repo:{owner}@{owner_id}/{repo}@{repo_id}:{ref}
+  # Owner ID: 218770757, Repo ID: 1454070290
+  github_owner_id = "218770757"
+  github_repo_id  = "1454070290"
+
   # Push to main branch
-  sub_main_push = "repo:${local.github_repo}:ref:refs/heads/main"
+  sub_main_push = "repo:Faiz425@${local.github_owner_id}/FinGuard-EKS@${local.github_repo_id}:ref:refs/heads/main"
   # Pull request to main
-  sub_pr_main = "repo:${local.github_repo}:pull_request"
+  sub_pr_main = "repo:Faiz425@${local.github_owner_id}/FinGuard-EKS@${local.github_repo_id}:pull_request"
   # workflow_dispatch targeting 'dev' environment (exact environment subject)
-  sub_env_dev = "repo:${local.github_repo}:environment:dev"
+  sub_env_dev = "repo:Faiz425@${local.github_owner_id}/FinGuard-EKS@${local.github_repo_id}:environment:dev"
 }
 
 # =========================================================================
