@@ -225,6 +225,8 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "elasticloadbalancing:Describe*",
           "ecr:Describe*",
           "ecr:ListImages",
+          "ecr:GetLifecyclePolicy",
+          "ecr:GetRepositoryPolicy",
           "ecr:ListTagsForResource",
           "eks:DescribeCluster",
           "eks:ListClusters",
