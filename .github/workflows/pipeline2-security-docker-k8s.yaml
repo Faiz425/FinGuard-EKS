@@ -138,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: security-scans
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       id-token: write
@@ -146,7 +146,7 @@ jobs:
       actions: read
     outputs:
       image_digest: ${{ steps.build.outputs.digest }}
-      image_tag: ${{ steps.meta.outputs.tags }}
+      image_tag: ${{ github.event.inputs.image_tag || github.sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -192,7 +192,7 @@ jobs:
         id: trivy_image
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ steps.meta.outputs.tags }}
+          image-ref: ${{ env.ECR_REGISTRY }}/finguard/app:${{ github.event.inputs.image_tag || github.sha }}
           format: 'sarif'
           exit-code: '1'
           severity: 'HIGH,CRITICAL'
@@ -213,7 +213,7 @@ jobs:
 
       - name: Sign with cosign
         run: |
-          cosign sign --yes ${{ steps.meta.outputs.tags }}
+          cosign sign --yes ${{ env.ECR_REGISTRY }}/finguard/app:${{ github.event.inputs.image_tag || github.sha }}
 
   # =========================================================================
   # JOB 3: GitOps Manifest Update (ArgoCD will deploy)
@@ -225,7 +225,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: docker-build-push
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
     steps:
@@ -237,15 +237,8 @@ jobs:
       - name: Set image tag from Docker job output
         id: tag
         run: |
-          # Use the image_tag output from docker-build-push job (via needs)
-          # This is a JSON array of tags, extract the SHA tag
-          TAGS='${{ needs.docker-build-push.outputs.image_tag }}'
-          IMAGE_TAG=$(echo "$TAGS" | jq -r '.[] | select(. | contains("sha-"))' | head -1 | cut -d: -f2)
-          if [ -z "$IMAGE_TAG" ] || [ "$IMAGE_TAG" = "null" ]; then
-            # Fallback: use the raw tag input or git sha
-            IMAGE_TAG="${{ github.event.inputs.image_tag || github.sha }}"
-          fi
-          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_OUTPUT
+          IMAGE_TAG="${{ needs.docker-build-push.outputs.image_tag }}"
+          echo "IMAGE_TAG=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
           echo "Using image tag: $IMAGE_TAG"
 
       - name: Update Helm values with new image tag
