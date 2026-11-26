@@ -191,10 +191,38 @@ jobs:
       - name: Install Trivy
         uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
 
+      - name: Trivy Diagnostics (version, DB, image digest)
+        id: trivy_diag
+        run: |
+          echo "=== Trivy Version ==="
+          trivy version
+          echo ""
+          echo "=== Image Digest ==="
+          IMAGE="${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}"
+          echo "Image: $IMAGE"
+          docker pull "$IMAGE" 2>/dev/null || true
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null || echo "not locally available")
+          echo "Digest: $DIGEST"
+          echo ""
+          echo "=== Trivy DB Info ==="
+          trivy image --format json "$IMAGE" 2>&1 | head -20 || true
+
       - name: Run Trivy Image Scan (scans image in ECR)
         id: trivy_image
         run: |
-          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format table ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
+          IMAGE="${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}"
+          # Full JSON output for analysis (artifact)
+          trivy image --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format json "$IMAGE" > trivy-results.json
+          # Table output for logs
+          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format table "$IMAGE"
+
+      - name: Upload Trivy Results (JSON)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-scan-results
+          path: trivy-results.json
+          retention-days: 7
 
       - name: Sign image (cosign keyless)
         uses: sigstore/cosign-installer@v3
