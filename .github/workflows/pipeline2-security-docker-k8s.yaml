@@ -178,7 +178,8 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./app
-          push: true  # Push directly to ECR after build
+          push: true
+          pull: true  # Always pull fresh base image to get latest distroless security fixes
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

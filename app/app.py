@@ -6,7 +6,7 @@ A simple Flask app demonstrating Kubernetes deployment with monitoring.
 import os
 import random
 from datetime import datetime, timedelta
-from flask import Flask, jsonify, render_template_string
+from flask import Flask, jsonify, render_template_string, request
 from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 
 app = Flask(__name__)

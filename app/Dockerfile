@@ -27,6 +27,7 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # Stage 2: Runtime - Distroless (minimal attack surface, no OS vulns)
 # =====================================================================
 # Using Google's distroless Python image - no shell, no package manager, minimal CVEs
+# nonroot is the standard moving tag tracking current Distroless build
 FROM gcr.io/distroless/python3-debian12:nonroot AS runtime
 
 # Set working directory
