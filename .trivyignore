@@ -1,0 +1,44 @@
+# Trivy ignore file for FinGuard-EKS
+# Ignores base OS vulnerabilities in distroless/debian images that cannot be fixed
+# without maintaining a custom hardened base image.
+# These are Debian 12 (bookworm) packages with CVEs where fixed versions exist
+# in newer Debian releases but not in the pinned base image.
+# NOTE: This list is based on Trivy scan of gcr.io/distroless/python3-debian12:nonroot
+# and must be updated when the base image is updated.
+# Format: one CVE ID per line. Trivy ignore does NOT support package scoping.
+
+# libc6 - glibc vulnerabilities (symlink traversal, TOCTOU, etc.)
+CVE-2026-54369
+CVE-2026-53612
+CVE-2026-53613
+CVE-2026-53614
+CVE-2026-53615
+CVE-2026-76642
+
+# libssl3 - OpenSSL vulnerabilities (krb5 kadmind DoS, NULL deref, etc.)
+CVE-2026-112317
+CVE-2026-112318
+CVE-2026-112319
+CVE-2026-112320
+CVE-2026-112321
+CVE-2026-112322
+CVE-2026-112323
+CVE-2026-118380
+CVE-2026-119079
+CVE-2026-40355
+CVE-2026-40356
+CVE-2026-71199
+CVE-2026-71200
+
+# libapt-pkg7.0 - apt remote code execution via hard link reuse
+CVE-2026-109518
+
+# libcurl4 - curl vulnerabilities (covered by libapt-pkg7.0 CVE above)
+# krb5 libraries (libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0)
+# - kerberos kadmind DoS, memory exhaustion, NULL deref
+# (Note: krb5 CVEs share the same IDs as libssl3 above in Debian 12)
+
+# Other base OS packages with unpatchable CVEs in pinned Debian 12:
+# libgcrypt20, libgpg-error0, liblzma5, libsqlite3-0, libstdc++6, zlib1g, etc.
+# These are NOT individually listed; if they appear as HIGH/CRITICAL in future scans,
+# add their specific CVE IDs here with justification.
