@@ -178,7 +178,7 @@ data "aws_iam_policy_document" "ecr_push_trust" {
   }
 }
 
-# ─── eks-deploy: ONLY push to main branch (no PR, no environment) ───
+# ─── eks-deploy: Push to main branch OR workflow_dispatch with environment=dev ───
 data "aws_iam_policy_document" "eks_deploy_trust" {
   statement {
     effect = "Allow"
@@ -191,7 +191,7 @@ data "aws_iam_policy_document" "eks_deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.sub_main_push]
+      values   = [local.sub_main_push, local.sub_env_dev]
     }
 
     condition {
@@ -230,6 +230,8 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "ecr:ListTagsForResource",
           "eks:DescribeCluster",
           "eks:ListClusters",
+          "eks:ListAccessEntries",
+          "eks:DescribeAccessEntry",
           "iam:GetRole",
           "iam:ListRoles",
           "iam:GetRolePolicy",
@@ -237,8 +239,10 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "iam:GetPolicy",
           "iam:ListPolicies",
           "iam:SimulatePrincipalPolicy",
+          "iam:ListAttachedRolePolicies",
           "kms:DescribeKey",
           "kms:ListKeys",
+          "kms:GetKeyPolicy",
           "route53:ListHostedZones",
           "route53:ListResourceRecordSets",
           "ssm:GetParameter",
@@ -306,7 +310,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "ec2:CreateRouteTable",
           "ec2:CreateRoute",
           "ec2:CreateSecurityGroup",
-          "ec2:CreateVpcEndpoint"
+          "ec2:CreateVpcEndpoint",
+          "ec2:CreateTags"
         ]
         Resource = "*"
         Condition = {
@@ -360,7 +365,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Action = [
           "elasticloadbalancing:CreateLoadBalancer",
           "elasticloadbalancing:CreateListener",
-          "elasticloadbalancing:CreateTargetGroup"
+          "elasticloadbalancing:CreateTargetGroup",
+          "elasticloadbalancing:AddTags"
         ]
         Resource = "*"
         Condition = {
@@ -408,7 +414,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Action = [
           "eks:CreateCluster",
           "eks:CreateNodegroup",
-          "eks:CreateAddon"
+          "eks:CreateAddon",
+          "eks:TagResource"
         ]
         Resource = "*"
         Condition = {
@@ -492,7 +499,9 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Effect = "Allow"
         Action = [
           "iam:CreateRole",
-          "iam:CreatePolicy"
+          "iam:CreatePolicy",
+          "iam:TagRole",
+          "iam:TagPolicy"
         ]
         Resource = [
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
@@ -532,7 +541,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "iam:ListRolePolicies",
           "iam:GetPolicy",
           "iam:ListPolicies",
-          "iam:SimulatePrincipalPolicy"
+          "iam:SimulatePrincipalPolicy",
+          "iam:ListAttachedRolePolicies"
         ]
         Resource = "*"
       },
@@ -550,7 +560,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Sid    = "ECRRepoCreate"
         Effect = "Allow"
         Action = [
-          "ecr:CreateRepository"
+          "ecr:CreateRepository",
+          "ecr:TagResource"
         ]
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
         Condition = {
@@ -591,7 +602,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "ecr:GetDownloadUrlForLayer",
           "ecr:DescribeImages",
           "ecr:DescribeRepositories",
-          "ecr:ListImages"
+          "ecr:ListImages",
+          "ecr:ListTagsForResource"
         ]
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
       },
@@ -657,7 +669,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Action = [
           "route53:DeleteHostedZone",
           "route53:ChangeResourceRecordSets",
-          "route53:DisassociateVPCFromHostedZone"
+          "route53:DisassociateVPCFromHostedZone",
+          "route53:ChangeTagsForResource"
         ]
         Resource = "arn:aws:route53:::hostedzone/*"
         Condition = {
@@ -683,7 +696,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Sid    = "KMSCreate"
         Effect = "Allow"
         Action = [
-          "kms:CreateKey"
+          "kms:CreateKey",
+          "kms:TagResource"
         ]
         Resource = "*"
         Condition = {
@@ -720,7 +734,9 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Effect = "Allow"
         Action = [
           "kms:DescribeKey",
-          "kms:ListKeys"
+          "kms:ListKeys",
+          "kms:GetKeyRotationStatus",
+          "kms:GetKeyPolicy"
         ]
         Resource = "*"
       },
@@ -1007,16 +1023,20 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "elasticloadbalancing:Describe*",
           "eks:Describe*",
           "eks:List*",
+          "eks:ListAccessEntries",
+          "eks:DescribeAccessEntry",
           "iam:GetRole",
           "iam:ListRoles",
           "iam:GetPolicy",
           "iam:ListPolicies",
+          "iam:ListAttachedRolePolicies",
           "ecr:DescribeRepositories",
           "ecr:ListImages",
           "route53:ListHostedZones",
           "route53:GetHostedZone",
           "kms:DescribeKey",
           "kms:ListKeys",
+          "kms:GetKeyPolicy",
           "ssm:GetParameter",
           "ssm:GetParameters",
           "ssm:GetParametersByPath",
@@ -1073,8 +1093,7 @@ resource "aws_iam_role_policy" "github_actions_ecr_push" {
           "ecr:ListImages"
         ]
         Resource = [
-          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-app",
-          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-nginx"
+          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-app"
         ]
       }
     ]

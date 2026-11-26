@@ -73,10 +73,6 @@ module "ecr" {
       image_tag_mutability = "MUTABLE"
       scan_on_push         = true
     }
-    "nginx" = {
-      image_tag_mutability = "IMMUTABLE"
-      scan_on_push         = true
-    }
   }
 }
 

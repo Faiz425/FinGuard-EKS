@@ -96,6 +96,9 @@ resource "aws_ecr_repository" "repos" {
 
   tags = local.common_tags
 
+  # Allow deletion of non-empty repositories to enable full cleanup
+  force_delete = true
+
   # Checkov skip: App repo uses MUTABLE tags for dev iteration; nginx repo is IMMUTABLE
   # checkov:skip=CKV_AWS_51:App repository requires MUTABLE tags for development iteration; nginx repo is IMMUTABLE
   # Checkov skip: AES256 default encryption is sufficient; KMS adds cost/complexity for marginal benefit

@@ -132,6 +132,8 @@ resource "aws_eks_cluster" "main" {
 
   # Checkov skip: Public endpoint REQUIRED for GitHub Actions OIDC kubectl/helm access (no bastion/VPN)
   # checkov:skip=CKV_AWS_39:Public endpoint required for CI/CD access via GitHub Actions OIDC; secured by OIDC auth + RBAC
+  # Checkov skip: EKS 1.31 is a supported version (released Nov 2024); Checkov 2.3.217 doesn't recognize it yet
+  # checkov:skip=CKV_AWS_339:EKS version 1.31 is supported (released Nov 2024); Checkov version lag
   # Checkov skip: CI/CD runners have dynamic IPs; mitigated by OIDC authentication + namespace-scoped RBAC
   # checkov:skip=CKV_AWS_38:Public endpoint CIDR 0.0.0.0/0 required for GitHub Actions runners; secured by OIDC + RBAC
 }
