@@ -196,14 +196,6 @@ jobs:
         run: |
           trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format table ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
 
-      - name: Upload Trivy Image SARIF
-        if: always() && hashFiles('trivy-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: trivy-results.sarif
-          category: trivy-image
-        continue-on-error: true
-
       - name: Sign image (cosign keyless)
         uses: sigstore/cosign-installer@v3
         with:
