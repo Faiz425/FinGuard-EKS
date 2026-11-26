@@ -194,7 +194,7 @@ jobs:
       - name: Run Trivy Image Scan (scans image in ECR)
         id: trivy_image
         run: |
-          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format sarif --output trivy-results.sarif ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
+          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format table ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
 
       - name: Upload Trivy Image SARIF
         if: always() && hashFiles('trivy-results.sarif') != ''
