@@ -2,59 +2,113 @@
 
 ## Overview
 
-This document describes the architecture of the FinGuard EKS DevSecOps portfolio project. The infrastructure is deployed to AWS eu-west-2 (London) with a focus on cost optimization (~£20-30/month) while implementing all required DevSecOps components.
+This document describes the architecture of the FinGuard EKS DevSecOps portfolio project. The infrastructure is deployed to AWS eu-west-2 (London) with a focus on cost optimization (~£120/month) while implementing all required DevSecOps components.
 
 ## High-Level Architecture
 
+```mermaid
+graph TB
+    subgraph AWS["AWS eu-west-2 (London)"]
+        subgraph VPC["VPC 10.0.0.0/16"]
+            subgraph Private["Private Subnets (3 AZs)"]
+                direction TB
+                Nodes["EKS Worker Nodes\n(t3.medium, 1-2)"]
+                subgraph Workloads["Workloads"]
+                    App["FinGuard App (2 replicas)"]
+                    Prometheus["Prometheus + Grafana\n+ Node Exporter + KSM"]
+                    ArgoCD["ArgoCD + Cert-Manager\n+ ExternalDNS"]
+                    NGINX["NGINX Ingress (NodePort 30080/30443)"]
+                end
+            end
+            subgraph Public["Public Subnets (2 AZs)"]
+                direction TB
+                NAT["NAT Gateway\n(DISABLED - Cost Savings)"]
+                VPCEndpoints["VPC Endpoints:\nS3, ECR API, ECR DKR, Logs, EC2"]
+            end
+        end
+        Route53["Route 53 Private Zone\nfinguard.local"]
+        ECR["ECR\n(finguard/app, finguard/nginx)"]
+        S3["S3 Bucket\n(Terraform State + DynamoDB Lock)"]
+        IAM["IAM Roles\n(GitHub Actions OIDC + IRSA)"]
+    end
+    
+    GitHub["GitHub Actions\nPipeline 1 (Terraform)\nPipeline 2 (Build/Deploy)"]
+    Developer["Developer\nGit Push"]
+    
+    Developer --> GitHub
+    GitHub -->|OIDC AssumeRole| IAM
+    GitHub -->|docker push| ECR
+    GitHub -->|terraform apply| AWS
+    GitHub -->|update Helm values| ArgoCD
+    ArgoCD -.->|GitOps Sync| GitHub
+    ArgoCD -->|Deploy| Nodes
+    ECR -.->|Image Pull| Nodes
+    Nodes --> VPCEndpoints
+    Nodes -.->|NodePort| Internet["Internet / VPN"]
 ```
-┌─────────────────────────────────────────────────────────────────────────────────────┐
-│                                    AWS eu-west-2                                     │
-│  ┌─────────────────────────────────────────────────────────────────────────────┐    │
-│  │                              VPC (10.0.0.0/16)                                │    │
-│  │  ┌─────────────────────────┐  ┌─────────────────────────┐                   │    │
-│  │  │      Private Subnets    │  │      Public Subnets     │                   │    │
-│  │  │  (10.0.1.0/24, 10.0.2.0/│  │  (10.0.101.0/24,        │                   │    │
-│  │  │   10.0.3.0/24)          │  │   10.0.102.0/24)        │                   │    │
-│  │  │                         │  │                         │                   │    │
-│  │  │  ┌─────────────────┐    │  │  ┌─────────────────┐    │                   │    │
-│  │  │  │  EKS Worker     │    │  │  │  NAT Gateway    │    │                   │    │
-│  │  │  │  Nodes (t3.med) │    │  │  │  (DISABLED -    │    │                   │    │
-│  │  │  │  (1-2 nodes)    │    │  │  │   Cost Savings) │    │                   │    │
-│  │  │  │                 │    │  │  └─────────────────┘    │                   │    │
-│  │  │  │  ┌───────────┐  │    │  │  ┌─────────────────┐    │                   │    │
-│  │  │  │  │ FinGuard  │  │    │  │  │ VPC Endpoints:  │    │                   │    │
-│  │  │  │  │ App (2    │  │    │  │  │ S3, ECR API,    │    │                   │    │
-│  │  │  │  │ replicas) │  │    │  │  │ ECR DKR, Logs,  │    │                   │    │
-│  │  │  │  └───────────┘  │    │  │  │ EC2             │    │                   │    │
-│  │  │  │                 │    │  │  └─────────────────┘    │                   │    │
-│  │  │  │  ┌───────────┐  │    │  │                         │                   │    │
-│  │  │  │  │ Prometheus│  │    │  └─────────────────────────┘                   │    │
-│  │  │  │  │ Grafana   │  │    │                                                 │    │
-│  │  │  │  │ Node Exp. │  │    │                                                 │    │
-│  │  │  │  └───────────┘  │    │                                                 │    │
-│  │  │  │                 │    │                                                 │    │
-│  │  │  │  ┌───────────┐  │    │                                                 │    │
-│  │  │  │  │ ArgoCD    │  │    │                                                 │    │
-│  │  │  │  │ CertMgr   │  │    │                                                 │    │
-│  │  │  │  │ ExtDNS    │  │    │                                                 │    │
-│  │  │  │  └───────────┘  │    │                                                 │    │
-│  │  │  │                 │    │                                                 │    │
-│  │  │  │  ┌───────────┐  │    │                                                 │    │
-│  │  │  │  │ NGINX     │  │    │                                                 │    │
-│  │  │  │  │ Ingress   │  │    │                                                 │    │
-│  │  │  │  │ (NodePort)│  │    │                                                 │    │
-│  │  │  │  └───────────┘  │    │                                                 │    │
-│  │  │  └─────────────────┘    │                                                 │    │
-│  │  └─────────────────────────┘                                                 │    │
-│  └─────────────────────────────────────────────────────────────────────────────┘    │
-│                                                                                     │
-│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐                  │
-│  │   Route 53       │  │   ECR            │  │   S3             │                  │
-│  │   Private Zone   │  │   (finguard/     │  │   (Terraform     │                  │
-│  │   (finguard.local)│  │    app, nginx)   │  │    State +       │                  │
-│  │                  │  │                  │  │    Lock Table)   │                  │
-│  └──────────────────┘  └──────────────────┘  └──────────────────┘                  │
-└─────────────────────────────────────────────────────────────────────────────────────┘
+
+## Detailed Component Architecture
+
+```mermaid
+graph TB
+    subgraph Infra["Stage 1: AWS Infrastructure (Pipeline 1)"]
+        Bootstrap["Bootstrap\nS3 Bucket + DynamoDB\nGitHub OIDC Provider\n5 IAM Roles"]
+        VPC["VPC Module\n3 Private + 2 Public Subnets\nVPC Endpoints (5)\nSecurity Groups (3)"]
+        EKS["EKS Module\nCluster v1.31\nNode Group t3.medium\nIRSA OIDC Provider"]
+        IAMMod["IAM Module\n9 IRSA Roles\n(EBS CSI, NGINX, Prometheus,\nGrafana, Cert-Manager,\nExternalDNS, Falco, Trivy)"]
+        ECRMod["ECR Module\nfinguard/app (MUTABLE)\nfinguard/nginx (IMMUTABLE)\nLifecycle Policies"]
+    end
+    
+    subgraph Platform["Stage 2: K8s Platform (Pipeline 1)"]
+        NGINXMod["NGINX Ingress\nCommunity Chart v4.11.3\nNodePort Service\nreplicaCount: 1"]
+        CertMgr["Cert-Manager\nv1.16.1\nSelf-signed CA Issuer\nIRSA for Route53"]
+        ExtDNS["ExternalDNS\nv1.15.0\nPrivate Zone finguard.local\nIRSA for Route53"]
+        ArgoCDMod["ArgoCD\nv7.7.12\nAutomated Sync + Prune\nSelf-Heal\nECR Mirror Images"]
+        Monitoring["Monitoring\nkube-prometheus-stack v67.0.0\nPrometheus + Grafana\nNode Exporter + KSM\n5 Grafana Dashboards"]
+    end
+    
+    subgraph App["Application (Pipeline 2)"]
+        HelmChart["FinGuard Helm Chart v0.1.0\n2 replicas, HPA (2-5)\nResources: 100-500m CPU\nSecurity: UID 10001, RO FS\nDropped ALL caps, no SA token"]
+        ServiceMonitor["ServiceMonitor\n/metrics endpoint\nPrometheus scrape"]
+        NetworkPolicy["NetworkPolicy\nIngress from NGINX only"]
+    end
+    
+    Bootstrap --> VPC
+    VPC --> EKS
+    EKS --> IAMMod
+    EKS --> ECRMod
+    IAMMod --> NGINXMod
+    IAMMod --> CertMgr
+    IAMMod --> ExtDNS
+    EKS --> ArgoCDMod
+    EKS --> Monitoring
+    ArgoCDMod --> HelmChart
+    Monitoring --> ServiceMonitor
+```
+
+## GitOps Deployment Flow
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant GH as GitHub Actions<br/>(Pipeline 2)
+    participant ECR as ECR Registry
+    participant ArgoCD as ArgoCD
+    participant K8s as EKS Cluster
+    
+    Dev->>GH: git push (app/ or helm/)
+    GH->>GH: Security Scans<br/>(Checkov + Trivy FS)
+    GH->>ECR: docker build + push<br/>(multi-arch amd64)
+    GH->>ECR: Trivy Image Scan<br/>(HIGH/CRITICAL, .trivyignore)
+    GH->>ECR: Cosign Keyless Sign
+    GH->>GH: Update Helm values.yaml<br/>(new image tag)
+    GH->>GH: git commit + push<br/>(values.yaml update)
+    ArgoCD->>GH: Watch repo changes
+    ArgoCD->>K8s: Auto-sync Application<br/>(Prune + Self-Heal)
+    K8s->>ECR: Pull new image
+    K8s->>K8s: Rolling update (2 replicas)
+    GH->>K8s: Post-Deploy Verification<br/>(wait for ArgoCD Synced+Healthy)
+    K8s-->>Dev: App accessible via finguard.local
 ```
 
 ## Component Details

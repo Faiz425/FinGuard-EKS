@@ -369,3 +369,358 @@ resource "helm_release" "kube_prometheus_stack" {
     kubernetes_service_account.kube_state_metrics,
   ]
 }
+
+# ─── Grafana Dashboards (ConfigMaps with grafana_dashboard label) ───
+# These are auto-discovered by Grafana sidecar (grafana.sidecar.dashboards.enabled = true)
+# Dashboards cover: Cluster Overview, Node Resources, Pod Resources, Namespace Resources, FinGuard App
+
+# Cluster Overview Dashboard
+resource "kubernetes_config_map" "grafana_dashboard_cluster_overview" {
+  metadata {
+    name      = "grafana-dashboard-cluster-overview"
+    namespace = var.namespace
+    labels = {
+      grafana_dashboard = "1"
+    }
+  }
+
+  data = {
+    "cluster-overview.json" = jsonencode({
+      dashboard = {
+        uid           = "cluster-overview"
+        title         = "Kubernetes Cluster Overview"
+        tags          = ["kubernetes", "cluster", "overview"]
+        timezone      = "browser"
+        schemaVersion = 16
+        version       = 1
+        refresh       = "30s"
+        time = {
+          from = "now-1h"
+          to   = "now"
+        }
+        panels = [
+          {
+            id          = 1
+            title       = "Cluster CPU Usage"
+            type        = "timeseries"
+            gridPos     = { x = 0, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\"}[5m])) by (node) / sum(node:node_cpu:avg_rate5m) * 100", legendFormat = "{{node}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "percent", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 70 }, { color = "red", value = 90 }] } } }
+          },
+          {
+            id          = 2
+            title       = "Cluster Memory Usage"
+            type        = "timeseries"
+            gridPos     = { x = 12, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(container_memory_working_set_bytes{container!=\"\",container!=\"POD\"}) by (node) / sum(node_memory_MemTotal_bytes) by (node) * 100", legendFormat = "{{node}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "percent", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 75 }, { color = "red", value = 90 }] } } }
+          },
+          {
+            id          = 3
+            title       = "Pod Count by Namespace"
+            type        = "bargauge"
+            gridPos     = { x = 0, y = 8, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "count(kube_pod_info) by (namespace)", legendFormat = "{{namespace}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "short" } }
+          },
+          {
+            id          = 4
+            title       = "Node Count & Status"
+            type        = "stat"
+            gridPos     = { x = 12, y = 8, w = 6, h = 4 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "count(kube_node_status_condition{condition=\"Ready\",status=\"true\"})", refId = "A" }]
+            fieldConfig = { defaults = { unit = "short", color = { mode = "thresholds" }, thresholds = { mode = "absolute", steps = [{ color = "green", value = null }] } } }
+          },
+          {
+            id          = 5
+            title       = "Unschedulable Pods"
+            type        = "stat"
+            gridPos     = { x = 18, y = 8, w = 6, h = 4 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(kube_pod_status_unschedulable)", refId = "A" }]
+            fieldConfig = { defaults = { unit = "short", color = { mode = "thresholds" }, thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "red", value = 1 }] } } }
+          }
+        ]
+      },
+      overwrite = true
+    })
+  }
+}
+
+# Node Resources Dashboard
+resource "kubernetes_config_map" "grafana_dashboard_node_resources" {
+  metadata {
+    name      = "grafana-dashboard-node-resources"
+    namespace = var.namespace
+    labels = {
+      grafana_dashboard = "1"
+    }
+  }
+
+  data = {
+    "node-resources.json" = jsonencode({
+      dashboard = {
+        uid           = "node-resources"
+        title         = "Node Resources Detail"
+        tags          = ["kubernetes", "nodes", "resources"]
+        timezone      = "browser"
+        schemaVersion = 16
+        version       = 1
+        refresh       = "30s"
+        time          = { from = "now-1h", to = "now" }
+        panels = [
+          {
+            id          = 1
+            title       = "CPU Usage per Node"
+            type        = "timeseries"
+            gridPos     = { x = 0, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) by (instance)", legendFormat = "{{instance}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "percent", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 0.7 }, { color = "red", value = 0.9 }] } } }
+          },
+          {
+            id          = 2
+            title       = "Memory Usage per Node"
+            type        = "timeseries"
+            gridPos     = { x = 12, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "(node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes", legendFormat = "{{instance}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "percent", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 0.75 }, { color = "red", value = 0.9 }] } } }
+          },
+          {
+            id          = 3
+            title       = "Disk Usage per Node"
+            type        = "timeseries"
+            gridPos     = { x = 0, y = 8, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "(node_filesystem_size_bytes{fstype!=\"tmpfs\"} - node_filesystem_free_bytes{fstype!=\"tmpfs\"}) / node_filesystem_size_bytes{fstype!=\"tmpfs\"}", legendFormat = "{{instance}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "percent", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 0.8 }, { color = "red", value = 0.95 }] } } }
+          },
+          {
+            id         = 4
+            title      = "Network I/O per Node"
+            type       = "timeseries"
+            gridPos    = { x = 12, y = 8, w = 12, h = 8 }
+            datasource = "Prometheus"
+            targets = [
+              { expr = "rate(node_network_receive_bytes_total[5m])", legendFormat = "{{instance}} RX", refId = "A" },
+              { expr = "rate(node_network_transmit_bytes_total[5m])", legendFormat = "{{instance}} TX", refId = "B" }
+            ]
+            fieldConfig = { defaults = { unit = "Bps" } }
+          }
+        ]
+      },
+      overwrite = true
+    })
+  }
+}
+
+# Pod Resources Dashboard
+resource "kubernetes_config_map" "grafana_dashboard_pod_resources" {
+  metadata {
+    name      = "grafana-dashboard-pod-resources"
+    namespace = var.namespace
+    labels = {
+      grafana_dashboard = "1"
+    }
+  }
+
+  data = {
+    "pod-resources.json" = jsonencode({
+      dashboard = {
+        uid           = "pod-resources"
+        title         = "Pod Resources Detail"
+        tags          = ["kubernetes", "pods", "resources"]
+        timezone      = "browser"
+        schemaVersion = 16
+        version       = 1
+        refresh       = "30s"
+        time          = { from = "now-1h", to = "now" }
+        panels = [
+          {
+            id          = 1
+            title       = "Top 10 Pods by CPU Usage"
+            type        = "table"
+            gridPos     = { x = 0, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "topk(10, sum(rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\"}[5m])) by (namespace, pod))", format = "table", refId = "A" }]
+            fieldConfig = { defaults = { unit = "cores" } }
+          },
+          {
+            id          = 2
+            title       = "Top 10 Pods by Memory Usage"
+            type        = "table"
+            gridPos     = { x = 12, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "topk(10, sum(container_memory_working_set_bytes{container!=\"\",container!=\"POD\"}) by (namespace, pod))", format = "table", refId = "A" }]
+            fieldConfig = { defaults = { unit = "bytes" } }
+          },
+          {
+            id          = 3
+            title       = "Pod Restarts (Last Hour)"
+            type        = "bargauge"
+            gridPos     = { x = 0, y = 8, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "increase(kube_pod_container_status_restarts_total[1h])", legendFormat = "{{namespace}}/{{pod}}/{{container}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "short", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 5 }, { color = "red", value = 10 }] } } }
+          },
+          {
+            id         = 4
+            title      = "Pod Phase Distribution"
+            type       = "piechart"
+            gridPos    = { x = 12, y = 8, w = 12, h = 8 }
+            datasource = "Prometheus"
+            targets    = [{ expr = "count(kube_pod_status_phase) by (phase)", legendFormat = "{{phase}}", refId = "A" }]
+          }
+        ]
+      },
+      overwrite = true
+    })
+  }
+}
+
+# Namespace Resources Dashboard
+resource "kubernetes_config_map" "grafana_dashboard_namespace_resources" {
+  metadata {
+    name      = "grafana-dashboard-namespace-resources"
+    namespace = var.namespace
+    labels = {
+      grafana_dashboard = "1"
+    }
+  }
+
+  data = {
+    "namespace-resources.json" = jsonencode({
+      dashboard = {
+        uid           = "namespace-resources"
+        title         = "Namespace Resources"
+        tags          = ["kubernetes", "namespaces", "resources"]
+        timezone      = "browser"
+        schemaVersion = 16
+        version       = 1
+        refresh       = "30s"
+        time          = { from = "now-1h", to = "now" }
+        panels = [
+          {
+            id          = 1
+            title       = "CPU Usage by Namespace"
+            type        = "timeseries"
+            gridPos     = { x = 0, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\"}[5m])) by (namespace)", legendFormat = "{{namespace}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "cores" } }
+          },
+          {
+            id          = 2
+            title       = "Memory Usage by Namespace"
+            type        = "timeseries"
+            gridPos     = { x = 12, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(container_memory_working_set_bytes{container!=\"\",container!=\"POD\"}) by (namespace)", legendFormat = "{{namespace}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "bytes" } }
+          },
+          {
+            id          = 3
+            title       = "Pod Count by Namespace"
+            type        = "bargauge"
+            gridPos     = { x = 0, y = 8, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "count(kube_pod_info) by (namespace)", legendFormat = "{{namespace}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "short" } }
+          },
+          {
+            id         = 4
+            title      = "Network I/O by Namespace"
+            type       = "timeseries"
+            gridPos    = { x = 12, y = 8, w = 12, h = 8 }
+            datasource = "Prometheus"
+            targets = [
+              { expr = "sum(rate(pod_network_receive_bytes_total[5m])) by (namespace)", legendFormat = "{{namespace}} RX", refId = "A" },
+              { expr = "sum(rate(pod_network_transmit_bytes_total[5m])) by (namespace)", legendFormat = "{{namespace}} TX", refId = "B" }
+            ]
+            fieldConfig = { defaults = { unit = "Bps" } }
+          }
+        ]
+      },
+      overwrite = true
+    })
+  }
+}
+
+# FinGuard App Dashboard
+resource "kubernetes_config_map" "grafana_dashboard_finguard_app" {
+  metadata {
+    name      = "grafana-dashboard-finguard-app"
+    namespace = var.namespace
+    labels = {
+      grafana_dashboard = "1"
+    }
+  }
+
+  data = {
+    "finguard-app.json" = jsonencode({
+      dashboard = {
+        uid           = "finguard-app"
+        title         = "FinGuard Application"
+        tags          = ["finguard", "application", "business"]
+        timezone      = "browser"
+        schemaVersion = 16
+        version       = 1
+        refresh       = "30s"
+        time          = { from = "now-1h", to = "now" }
+        panels = [
+          {
+            id          = 1
+            title       = "HTTP Request Rate"
+            type        = "timeseries"
+            gridPos     = { x = 0, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(rate(http_requests_total[5m])) by (handler, code)", legendFormat = "{{handler}} {{code}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "reqps" } }
+          },
+          {
+            id          = 2
+            title       = "HTTP Request Latency (p95)"
+            type        = "timeseries"
+            gridPos     = { x = 12, y = 0, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, handler))", legendFormat = "{{handler}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "s", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "yellow", value = 0.5 }, { color = "red", value = 1 }] } } }
+          },
+          {
+            id          = 3
+            title       = "Active Pods"
+            type        = "stat"
+            gridPos     = { x = 0, y = 8, w = 6, h = 4 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(kube_pod_info{namespace=\"finguard\",app_kubernetes_io_name=\"finguard\"})", refId = "A" }]
+            fieldConfig = { defaults = { unit = "short", color = { mode = "thresholds" }, thresholds = { mode = "absolute", steps = [{ color = "red", value = null }, { color = "green", value = 2 }] } } }
+          },
+          {
+            id          = 4
+            title       = "CPU Usage"
+            type        = "timeseries"
+            gridPos     = { x = 6, y = 8, w = 12, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(rate(container_cpu_usage_seconds_total{namespace=\"finguard\",pod=~\".*finguard.*\",container!=\"POD\"}[5m])) by (pod)", legendFormat = "{{pod}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "cores" } }
+          },
+          {
+            id          = 5
+            title       = "Memory Usage"
+            type        = "timeseries"
+            gridPos     = { x = 18, y = 8, w = 6, h = 8 }
+            datasource  = "Prometheus"
+            targets     = [{ expr = "sum(container_memory_working_set_bytes{namespace=\"finguard\",pod=~\".*finguard.*\",container!=\"POD\"}) by (pod)", legendFormat = "{{pod}}", refId = "A" }]
+            fieldConfig = { defaults = { unit = "bytes" } }
+          }
+        ]
+      },
+      overwrite = true
+    })
+  }
+}
