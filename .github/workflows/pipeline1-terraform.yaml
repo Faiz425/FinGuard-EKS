@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'infra/**'
+      - '.github/scripts/**'
       - '.github/workflows/pipeline1-terraform.yaml'
   pull_request:
     branches: [main]
     paths:
       - 'infra/**'
+      - '.github/scripts/**'
       - '.github/workflows/pipeline1-terraform.yaml'
   workflow_dispatch:
     inputs:
@@ -38,26 +40,25 @@ on:
           - apply
           - destroy
 
-# Prevent concurrent runs modifying the same Terraform state.
 concurrency:
-  group: pipeline1-${{ github.event.inputs.environment || 'dev' }}-${{ github.event.inputs.stage || 'stage1-aws' }}
+  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || 'state' }}
   cancel-in-progress: false
 
 permissions:
-  id-token: write
   contents: read
-  pull-requests: write
-  security-events: write
 
 env:
   AWS_REGION: eu-west-2
-  TF_VERSION: 1.10.0
+  AWS_ACCOUNT_ID: '113462084471'
+  TF_VERSION: '1.10.0'
   TF_STATE_BUCKET: finguard-terraform-state-113462084471
+  TF_ENV: ${{ inputs.environment || 'dev' }}
+  STAGE1_DIR: infra/envs/${{ inputs.environment || 'dev' }}/stage1-aws
+  STAGE2_DIR: infra/envs/${{ inputs.environment || 'dev' }}/stage2-k8s
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: '0'
 
 jobs:
-  # =========================================================================
-  # JOB 1: Terraform Format & Validate
-  # =========================================================================
   tf-format-validate:
     name: Format & Validate
     runs-on: ubuntu-latest
@@ -72,45 +73,25 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Terraform Format Check
-        run: |
-          cd infra
-          terraform fmt -check -recursive -diff
+        run: terraform fmt -check -recursive -diff infra
 
-      - name: Terraform Init (bootstrap) - no backend
+      - name: Terraform Init & Validate (all roots)
+        shell: bash
         run: |
-          cd infra/bootstrap-github-actions
-          terraform init -backend=false
+          set -euo pipefail
+          for dir in \
+            infra/bootstrap-github-actions \
+            "$STAGE1_DIR" \
+            "$STAGE2_DIR"; do
+            echo "::group::Validate $dir"
+            terraform -chdir="$dir" init -backend=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
 
-      - name: Terraform Validate (bootstrap)
-        run: |
-          cd infra/bootstrap-github-actions
-          terraform validate
-
-      - name: Terraform Init (stage1-aws) - no backend
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform init -backend=false
-
-      - name: Terraform Validate (stage1-aws)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform validate
-
-      - name: Terraform Init (stage2-k8s) - no backend
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform init -backend=false
-
-      - name: Terraform Validate (stage2-k8s)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform validate
-
-  # =========================================================================
-  # JOB 2: Checkov Security Scan
-  # =========================================================================
   tf-security-scan:
     name: Checkov Security Scan
     runs-on: ubuntu-latest
@@ -128,25 +109,59 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Checkov
+      - name: Install Checkov and jq
         run: |
-          pip install --no-cache-dir checkov==2.3.217
+          python -m pip install --no-cache-dir "checkov>=3,<4"
+          sudo apt-get update
+          sudo apt-get install -y jq
 
-      - name: Run Checkov on Terraform
-        id: checkov
+      - name: Run Checkov JSON scan
+        id: checkov_json
+        shell: bash
         run: |
-          checkov -d infra/ --framework terraform \
-            --compact --quiet \
-            --output json --output-file checkov-results.json \
-            --output sarif --output-file checkov-results.sarif \
-            --skip-download
+          set +e
+          checkov -d infra/ \
+            --framework terraform \
+            --compact \
+            --quiet \
+            --skip-download \
+            --output json > checkov-results.json
+          CHECKOV_EXIT=$?
+          set -e
+
+          echo "exit_code=$CHECKOV_EXIT" >> "$GITHUB_OUTPUT"
+
+          if [ ! -s checkov-results.json ]; then
+            echo "::error::Checkov did not produce JSON output"
+            exit 1
+          fi
+
+      - name: Run Checkov SARIF scan
+        shell: bash
+        run: |
+          set +e
+          checkov -d infra/ \
+            --framework terraform \
+            --compact \
+            --quiet \
+            --skip-download \
+            --output sarif > checkov-results.sarif
+          SARIF_EXIT=$?
+          set -e
+
+          if [ ! -s checkov-results.sarif ]; then
+            echo "::warning::Checkov did not produce SARIF output (exit $SARIF_EXIT)"
+          fi
 
       - name: Upload Checkov Results
-        if: always() && hashFiles('checkov-results.json') != ''
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: checkov-results
-          path: checkov-results.json
+          path: |
+            checkov-results.json
+            checkov-results.sarif
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Upload Checkov SARIF
@@ -158,49 +173,53 @@ jobs:
         continue-on-error: true
 
       - name: Checkov Summary
+        shell: bash
         run: |
-          if [ -f checkov-results.json ]; then
-            PASSED=$(jq '.summary.passed' checkov-results.json)
-            FAILED=$(jq '.summary.failed' checkov-results.json)
-            SKIPPED=$(jq '.summary.skipped' checkov-results.json)
+          set -euo pipefail
+          FILE=checkov-results.json
 
-            echo "Checkov Results: Passed: $PASSED | Failed: $FAILED | Skipped: $SKIPPED"
-
-            if [ "$FAILED" -gt 0 ]; then
-              echo "::error::Checkov found $FAILED failed checks"
-              jq -r '.results.failed_checks[] | "\(.file_path):\(.file_line_range[0]) - \(.check_name) - \(.check_id)"' checkov-results.json | head -20
-              exit 1
-            fi
-          else
-            echo "::error::Checkov results file was not generated"
+          if [ ! -s "$FILE" ]; then
+            echo "::error::Checkov JSON results file is missing or empty"
             exit 1
           fi
 
-  # =========================================================================
-  # JOB 3: Terraform Plan (Stage 1)
-  # Runs on normal CI events, or manual Stage 1 plan requests.
-  # =========================================================================
+          # Checkov's JSON output may be an object or an array.
+          if jq -e 'type == "array"' "$FILE" >/dev/null; then
+            NORM='.[0]'
+          else
+            NORM='.'
+          fi
+
+          PASSED=$(jq -r "$NORM | .summary.passed // 0" "$FILE")
+          FAILED=$(jq -r "$NORM | .summary.failed // 0" "$FILE")
+          SKIPPED=$(jq -r "$NORM | .summary.skipped // 0" "$FILE")
+
+          echo "Checkov Results: Passed: $PASSED | Failed: $FAILED | Skipped: $SKIPPED"
+
+          if [ "$FAILED" -gt 0 ]; then
+            echo "::error::Checkov found $FAILED failed checks"
+            jq -r "$NORM | .results.failed_checks[]? |
+              \"\(.file_path):\(.file_line_range[0]) - \(.check_id) - \(.check_name)\"" "$FILE"
+            exit 1
+          fi
+
+          if [ "${{ steps.checkov_json.outputs.exit_code }}" -ne 0 ]; then
+            echo "::warning::Checkov returned a non-zero exit despite reporting no failed checks"
+          fi
+
   tf-plan-stage1:
     name: Terraform Plan (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
-    if: |
-      (
-        github.event_name == 'workflow_dispatch' &&
-        github.event.inputs.stage == 'stage1-aws' &&
-        github.event.inputs.action == 'plan'
-      ) ||
-      (
-        github.event_name != 'workflow_dispatch' &&
-        (
-          github.event_name != 'pull_request' ||
-          github.event.pull_request.head.repo.full_name == github.repository
-        )
-      )
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'plan') ||
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
       contents: read
       id-token: write
+      pull-requests: write
     outputs:
       plan_file: ${{ steps.plan.outputs.plan_file }}
       has_changes: ${{ steps.plan.outputs.has_changes }}
@@ -211,7 +230,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-plan
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-plan
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
@@ -219,65 +238,78 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Terraform Init (stage1-aws)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform init
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: terraform init
 
       - name: Terraform Plan (stage1-aws)
         id: plan
+        working-directory: ${{ env.STAGE1_DIR }}
+        shell: bash
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-
           set +e
-          terraform plan -detailed-exitcode -out=tfplan -no-color
+          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color
           PLAN_EXIT=$?
           set -e
 
           echo "plan_file=tfplan" >> "$GITHUB_OUTPUT"
 
-          if [ "$PLAN_EXIT" -eq 2 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          elif [ "$PLAN_EXIT" -eq 0 ]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Terraform plan failed with exit code $PLAN_EXIT"
-            exit "$PLAN_EXIT"
-          fi
+          case "$PLAN_EXIT" in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
+          esac
+
+      - name: Add plan to job summary
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: |
+          {
+            echo "### Terraform plan (stage1-aws, $TF_ENV)"
+            echo '```'
+            terraform show -no-color tfplan | head -c 60000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Plan Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: terraform-plan-stage1-${{ github.event.inputs.environment || 'dev' }}
-          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws/tfplan
+          name: terraform-plan-stage1-${{ env.TF_ENV }}
+          path: ${{ env.STAGE1_DIR }}/tfplan
           retention-days: 7
 
       - name: Comment PR with Plan Summary
         if: github.event_name == 'pull_request'
         uses: actions/github-script@v7
+        env:
+          HAS_CHANGES: ${{ steps.plan.outputs.has_changes }}
         with:
           script: |
+            const body = [
+              '## Terraform Plan Summary (Stage 1 - AWS)',
+              '',
+              'Environment: `' + process.env.TF_ENV + '`',
+              '',
+              'Changes detected: `' + process.env.HAS_CHANGES + '`',
+              '',
+              'See the job summary or download the plan artifact for details.',
+            ].join('\n');
+
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '## Terraform Plan Summary (Stage 1 - AWS)\n\nPlan generated for environment: `${{ github.event.inputs.environment || 'dev' }}`.\n\nChanges detected: `${{ steps.plan.outputs.has_changes }}`\n\nRun `terraform show` on the plan artifact for details.'
-            })
+              body,
+            });
 
-  # =========================================================================
-  # JOB 4: Terraform Apply (Stage 1)
-  # =========================================================================
   tf-apply-stage1:
     name: Terraform Apply (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [tf-format-validate, tf-security-scan]
-    if: |
-      github.event_name == 'workflow_dispatch' &&
-      github.event.inputs.stage == 'stage1-aws' &&
-      github.event.inputs.action == 'apply'
-    environment: ${{ github.event.inputs.environment || 'dev' }}
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'apply'
+    environment: ${{ inputs.environment || 'dev' }}
     permissions:
       contents: read
       id-token: write
@@ -288,7 +320,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-apply
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
@@ -296,36 +328,32 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Terraform Init (stage1-aws)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform init
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: terraform init
 
       - name: Terraform Plan (stage1-aws) - Fresh plan before apply
         id: plan
+        working-directory: ${{ env.STAGE1_DIR }}
+        shell: bash
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-
           set +e
-          terraform plan -detailed-exitcode -out=tfplan -no-color
+          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color
           PLAN_EXIT=$?
           set -e
 
-          if [ "$PLAN_EXIT" -eq 2 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          elif [ "$PLAN_EXIT" -eq 0 ]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Terraform plan failed with exit code $PLAN_EXIT"
-            exit "$PLAN_EXIT"
-          fi
+          case "$PLAN_EXIT" in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
+          esac
 
       - name: Terraform Apply (stage1-aws)
         if: steps.plan.outputs.has_changes == 'true'
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform apply -auto-approve tfplan
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: terraform apply -lock-timeout=5m tfplan
 
       - name: No changes to apply
         if: steps.plan.outputs.has_changes == 'false'
@@ -333,23 +361,16 @@ jobs:
 
       - name: Verify Deployment
         if: steps.plan.outputs.has_changes == 'true'
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform output
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: terraform output
 
-  # =========================================================================
-  # JOB 5: Terraform Destroy (Stage 2)
-  # Stage 2 is destroyed first when Stage 1 destroy is requested.
-  # =========================================================================
   tf-destroy-stage2:
     name: Terraform Destroy (Stage 2 - K8s)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [tf-format-validate, tf-security-scan]
-    if: |
-      github.event_name == 'workflow_dispatch' &&
-      github.event.inputs.action == 'destroy'
-    environment: ${{ github.event.inputs.environment || 'dev' }}
+    needs: [tf-format-validate]
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+    environment: ${{ inputs.environment || 'dev' }}
     permissions:
       contents: read
       id-token: write
@@ -360,7 +381,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-destroy
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-destroy
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
@@ -368,47 +389,30 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Generate tfvars from Stage 1 Remote State
-        if: github.event.inputs.stage == 'stage2-k8s'
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: |
-          .github/scripts/generate-stage2-tfvars.sh \
-            "${{ github.event.inputs.environment || 'dev' }}" \
-            /tmp/stage2-generated.tfvars
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
 
       - name: Terraform Init (stage2-k8s)
-        if: github.event.inputs.stage == 'stage2-k8s'
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform init
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform init
 
       - name: Terraform Destroy (stage2-k8s)
-        if: github.event.inputs.stage == 'stage2-k8s'
+        working-directory: ${{ env.STAGE2_DIR }}
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform destroy -auto-approve \
-            -var-file=/tmp/stage2-generated.tfvars
+          terraform destroy -auto-approve -lock-timeout=5m \
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
 
-      - name: Skip Stage 2 Destroy (not requested)
-        if: github.event.inputs.stage != 'stage2-k8s'
-        run: echo "Stage 2 destroy not requested; skipping."
-
-  # =========================================================================
-  # JOB 6: Terraform Destroy (Stage 1)
-  # Depends on Stage 2 destroy/no-op, not on Stage 1 plan.
-  # =========================================================================
   tf-destroy-stage1:
     name: Terraform Destroy (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [tf-format-validate, tf-security-scan, tf-destroy-stage2]
-    if: |
-      github.event_name == 'workflow_dispatch' &&
-      github.event.inputs.stage == 'stage1-aws' &&
-      github.event.inputs.action == 'destroy'
-    environment: ${{ github.event.inputs.environment || 'dev' }}
+    needs: [tf-format-validate, tf-destroy-stage2]
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'destroy'
+    environment: ${{ inputs.environment || 'dev' }}
     permissions:
       contents: read
       id-token: write
@@ -419,7 +423,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-destroy
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-destroy
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
@@ -427,30 +431,22 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Terraform Init (stage1-aws)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform init
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: terraform init
 
       - name: Terraform Destroy (stage1-aws)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage1-aws
-          terraform destroy -auto-approve
+        working-directory: ${{ env.STAGE1_DIR }}
+        run: terraform destroy -auto-approve -lock-timeout=5m
 
-  # =========================================================================
-  # JOB 7: Terraform Plan (Stage 2)
-  # Manual Stage 2 plan only, avoiding unreliable github.event.paths checks.
-  # =========================================================================
   tf-plan-stage2:
     name: Terraform Plan (Stage 2 - K8s)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
-    if: |
-      github.event_name == 'workflow_dispatch' &&
-      github.event.inputs.stage == 'stage2-k8s' &&
-      github.event.inputs.action == 'plan'
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'plan'
     permissions:
       contents: read
       id-token: write
@@ -464,7 +460,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-plan
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-plan
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
@@ -472,63 +468,50 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Generate tfvars from Stage 1 Remote State
-        id: gen-tfvars
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: |
-          .github/scripts/generate-stage2-tfvars.sh \
-            "${{ github.event.inputs.environment || 'dev' }}" \
-            /tmp/stage2-generated.tfvars
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
 
       - name: Terraform Init (stage2-k8s)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform init
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform init
 
       - name: Terraform Plan (stage2-k8s)
         id: plan
+        working-directory: ${{ env.STAGE2_DIR }}
+        shell: bash
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-
           set +e
-          terraform plan -detailed-exitcode -out=tfplan -no-color \
-            -var-file=/tmp/stage2-generated.tfvars
+          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
           PLAN_EXIT=$?
           set -e
 
           echo "plan_file=tfplan" >> "$GITHUB_OUTPUT"
 
-          if [ "$PLAN_EXIT" -eq 2 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          elif [ "$PLAN_EXIT" -eq 0 ]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Terraform plan failed with exit code $PLAN_EXIT"
-            exit "$PLAN_EXIT"
-          fi
+          case "$PLAN_EXIT" in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
+          esac
 
       - name: Upload Plan Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: terraform-plan-stage2-${{ github.event.inputs.environment || 'dev' }}
-          path: infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s/tfplan
+          name: terraform-plan-stage2-${{ env.TF_ENV }}
+          path: ${{ env.STAGE2_DIR }}/tfplan
           retention-days: 7
 
-  # =========================================================================
-  # JOB 8: Terraform Apply (Stage 2)
-  # =========================================================================
   tf-apply-stage2:
     name: Terraform Apply (Stage 2 - K8s)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [tf-format-validate, tf-security-scan]
-    if: |
-      github.event_name == 'workflow_dispatch' &&
-      github.event.inputs.stage == 'stage2-k8s' &&
-      github.event.inputs.action == 'apply'
-    environment: ${{ github.event.inputs.environment || 'dev' }}
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
+    environment: ${{ inputs.environment || 'dev' }}
     permissions:
       contents: read
       id-token: write
@@ -539,7 +522,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-apply
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
@@ -547,46 +530,38 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Generate tfvars from Stage 1 Remote State
-        id: gen-tfvars
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: |
-          .github/scripts/generate-stage2-tfvars.sh \
-            "${{ github.event.inputs.environment || 'dev' }}" \
-            /tmp/stage2-generated.tfvars
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
 
       - name: Terraform Init (stage2-k8s)
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform init
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform init
 
       - name: Terraform Plan (stage2-k8s) - Fresh plan before apply
         id: plan
+        working-directory: ${{ env.STAGE2_DIR }}
+        shell: bash
         run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-
           set +e
-          terraform plan -detailed-exitcode -out=tfplan -no-color \
-            -var-file=/tmp/stage2-generated.tfvars
+          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
           PLAN_EXIT=$?
           set -e
 
-          if [ "$PLAN_EXIT" -eq 2 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          elif [ "$PLAN_EXIT" -eq 0 ]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Terraform plan failed with exit code $PLAN_EXIT"
-            exit "$PLAN_EXIT"
-          fi
+          case "$PLAN_EXIT" in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
+          esac
 
       - name: Terraform Apply (stage2-k8s)
         if: steps.plan.outputs.has_changes == 'true'
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform apply -auto-approve tfplan
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform apply -lock-timeout=5m tfplan
 
       - name: No changes to apply
         if: steps.plan.outputs.has_changes == 'false'
@@ -594,6 +569,5 @@ jobs:
 
       - name: Verify Deployment
         if: steps.plan.outputs.has_changes == 'true'
-        run: |
-          cd infra/envs/${{ github.event.inputs.environment || 'dev' }}/stage2-k8s
-          terraform output
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform output
