@@ -243,6 +243,8 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "kms:DescribeKey",
           "kms:ListKeys",
           "kms:GetKeyPolicy",
+          "kms:GetKeyRotationStatus",
+          "kms:ListResourceTags",
           "route53:ListHostedZones",
           "route53:ListResourceRecordSets",
           "ssm:GetParameter",
