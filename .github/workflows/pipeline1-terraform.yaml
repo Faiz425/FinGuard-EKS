@@ -445,6 +445,7 @@ jobs:
     name: Terraform Plan (Stage 2 - K8s)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: ${{ inputs.environment || 'dev' }}
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'plan'
     permissions:
