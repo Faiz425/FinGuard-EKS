@@ -77,12 +77,47 @@ resource "aws_kms_key" "eks_secrets" {
   deletion_window_in_days = 10
   enable_key_rotation     = true
 
+  # Explicit key policy for EKS secrets encryption (fixes CKV2_AWS_64)
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Id      = "key-default-1"
+    Statement = [
+      {
+        Sid       = "AllowRootAccess"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowEKSServiceEncryption"
+        Effect    = "Allow"
+        Principal = { Service = "eks.amazonaws.com" }
+        Action = [
+          "kms:Encrypt",
+          "kms:Decrypt",
+          "kms:ReEncrypt*",
+          "kms:GenerateDataKey*",
+          "kms:DescribeKey"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:EncryptionContext:aws:eks:cluster-name" = var.cluster_name
+          }
+        }
+      }
+    ]
+  })
+
   tags = {
     Project     = var.project_name
     Environment = var.environment
     ManagedBy   = "terraform"
   }
 }
+
+data "aws_caller_identity" "current" {}
 
 resource "aws_kms_alias" "eks_secrets" {
   name          = "alias/${var.project_name}-${var.environment}-eks-secrets"

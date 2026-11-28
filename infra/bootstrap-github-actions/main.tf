@@ -253,6 +253,9 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
           "sts:GetCallerIdentity"
         ]
         Resource = "*"
+        # Checkov skip: tf-plan role requires read-only access to many AWS services for Terraform planning; wildcards limited to Describe/List actions only
+        # checkov:skip=CKV_AWS_355:Read-only plan role requires Describe/List wildcards across multiple services; no write permissions granted
+        # checkov:skip=CKV_AWS_288:Resource wildcard required for read-only planning across all project resources; no write access
       },
       {
         Sid    = "ReadTerraformState"
@@ -360,6 +363,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "ec2:Describe*"
         ]
         Resource = "*"
+        # checkov:skip=CKV_AWS_355:Read-only Describe actions required for Terraform planning; no write permissions granted
+        # checkov:skip=CKV_AWS_288:Resource wildcard required for read-only planning across all VPC resources; no write access
       },
       {
         Sid    = "ELBCreate"
@@ -1045,6 +1050,8 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "logs:DescribeLogGroups"
         ]
         Resource = "*"
+        # checkov:skip=CKV_AWS_355:Read-only Describe/List actions required for Terraform destroy planning; no write permissions granted
+        # checkov:skip=CKV_AWS_288:Resource wildcard required for read-only destroy planning across all project resources; no write access
       },
       {
         Sid      = "STSAndIdentity"

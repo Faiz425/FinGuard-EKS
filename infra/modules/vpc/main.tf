@@ -223,6 +223,9 @@ resource "aws_security_group" "vpc_endpoints" {
   }
 
   tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-vpc-endpoints-sg" })
+
+  # Checkov skip: VPC endpoints SG needs unrestricted egress to reach AWS service endpoints (S3, ECR, CloudWatch, EC2)
+  # checkov:skip=CKV_AWS_382:VPC endpoints SG requires unrestricted egress to access AWS service VPC endpoints (S3 Gateway, ECR Interface, CloudWatch Logs, EC2); traffic stays within AWS network
 }
 
 
@@ -276,6 +279,8 @@ resource "aws_security_group" "eks_nodes" {
 
   # Checkov skip: SG attached to EKS node group at creation (not visible in plan as separate attachment)
   # checkov:skip=CKV2_AWS_5:Security group attached to EKS node group via node_group_security_group_ids at node group creation
+  # Checkov skip: EKS worker nodes need unrestricted egress to reach VPC endpoints (S3, ECR, CloudWatch, EC2) and pull container images
+  # checkov:skip=CKV_AWS_382:EKS worker nodes require unrestricted egress to access VPC endpoints for AWS APIs (S3, ECR, CloudWatch Logs, EC2) and container registries; traffic stays within AWS network
 }
 
 # ─── EKS Cluster Ingress Rules (cross-referencing) ───
