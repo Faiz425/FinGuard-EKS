@@ -61,7 +61,6 @@ env:
   STAGE2_DIR: infra/envs/${{ inputs.environment || 'dev' }}/stage2-k8s
   TF_IN_AUTOMATION: 'true'
   TF_INPUT: '0'
-  TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs || '' }}
 
 jobs:
   tf-format-validate:
@@ -225,6 +224,8 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
+    env:
+      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
     outputs:
       plan_file: ${{ steps.plan.outputs.plan_file }}
       has_changes: ${{ steps.plan.outputs.has_changes }}
@@ -342,6 +343,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
