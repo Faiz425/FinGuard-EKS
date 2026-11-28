@@ -949,7 +949,9 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "ecr:DeleteRepository",
           "ecr:DeleteLifecyclePolicy",
           "ecr:DeleteRepositoryPolicy",
-          "ecr:UntagResource"
+          "ecr:UntagResource",
+          "ecr:BatchDeleteImage",
+          "ecr:ListImages"
         ]
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
         Condition = {

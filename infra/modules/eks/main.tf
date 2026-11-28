@@ -135,7 +135,7 @@ resource "aws_eks_cluster" "main" {
     security_group_ids      = [var.security_group_eks_cluster_id]
     endpoint_private_access = true
     endpoint_public_access  = true
-    public_access_cidrs     = ["0.0.0.0/0"]
+    public_access_cidrs     = var.cluster_public_access_cidrs
   }
 
   # Enable EKS Access Entries for IAM-based authentication

@@ -39,6 +39,10 @@ on:
           - plan
           - apply
           - destroy
+      cluster_public_access_cidrs:
+        description: 'CIDR blocks for EKS public API access (e.g., ["203.0.113.42/32"]). REQUIRED for stage1-aws plan/apply - no default to prevent unrestricted access.'
+        required: false
+        type: string
 
 concurrency:
   group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || 'state' }}
@@ -57,6 +61,7 @@ env:
   STAGE2_DIR: infra/envs/${{ inputs.environment || 'dev' }}/stage2-k8s
   TF_IN_AUTOMATION: 'true'
   TF_INPUT: '0'
+  TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs || '' }}
 
 jobs:
   tf-format-validate:
@@ -244,6 +249,17 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
 
+      - name: Validate EKS Public Access CIDR (required for stage1-aws)
+        if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'plan'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${{ env.TF_VAR_cluster_public_access_cidrs }}" ] || [ "${{ env.TF_VAR_cluster_public_access_cidrs }}" = "[]" ]; then
+            echo "::error::cluster_public_access_cidrs is REQUIRED for stage1-aws plan/apply. Provide your public IP as a /32 CIDR (e.g., [\"203.0.113.42/32\"])."
+            exit 1
+          fi
+          echo "Using cluster_public_access_cidrs: ${{ env.TF_VAR_cluster_public_access_cidrs }}"
+
       - name: Terraform Plan (stage1-aws)
         id: plan
         working-directory: ${{ env.STAGE1_DIR }}
@@ -333,6 +349,16 @@ jobs:
       - name: Terraform Init (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
+
+      - name: Validate EKS Public Access CIDR (required for stage1-aws)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${{ env.TF_VAR_cluster_public_access_cidrs }}" ] || [ "${{ env.TF_VAR_cluster_public_access_cidrs }}" = "[]" ]; then
+            echo "::error::cluster_public_access_cidrs is REQUIRED for stage1-aws plan/apply. Provide your public IP as a /32 CIDR (e.g., [\"203.0.113.42/32\"])."
+            exit 1
+          fi
+          echo "Using cluster_public_access_cidrs: ${{ env.TF_VAR_cluster_public_access_cidrs }}"
 
       - name: Terraform Plan (stage1-aws) - Fresh plan before apply
         id: plan
@@ -436,6 +462,56 @@ jobs:
       - name: Terraform Init (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
+
+      - name: Delete all ECR images (pre-destroy cleanup)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Deleting all images from ECR repositories matching finguard-dev-*..."
+
+          # List all repositories with the project prefix
+          REPOS=$(aws ecr describe-repositories \
+            --repository-name-prefix "finguard-dev-" \
+            --query 'repositories[].repositoryName' \
+            --output text)
+
+          if [ -z "$REPOS" ] || [ "$REPOS" = "None" ]; then
+            echo "No ECR repositories found with prefix finguard-dev-"
+            exit 0
+          fi
+
+          for REPO in $REPOS; do
+            echo "Processing repository: $REPO"
+
+            # Get all image IDs (handles pagination automatically with --query)
+            IMAGE_IDS=$(aws ecr list-images \
+              --repository-name "$REPO" \
+              --query 'imageIds' \
+              --output json)
+
+            if [ "$IMAGE_IDS" = "[]" ] || [ -z "$IMAGE_IDS" ]; then
+              echo "  No images to delete in $REPO"
+              continue
+            fi
+
+            # Count images
+            COUNT=$(echo "$IMAGE_IDS" | jq 'length')
+            echo "  Found $COUNT image(s) to delete"
+
+            # Delete in batches of up to 100 (API limit)
+            # Use jq to split array into chunks of 100
+            echo "$IMAGE_IDS" | jq -c '._nwise(100)' | while read -r BATCH; do
+              echo "  Deleting batch of $(echo "$BATCH" | jq 'length') image(s)..."
+              aws ecr batch-delete-image \
+                --repository-name "$REPO" \
+                --image-ids "$BATCH" \
+                --output text >/dev/null
+            done
+
+            echo "  Completed cleanup for $REPO"
+          done
+
+          echo "ECR image cleanup complete"
 
       - name: Terraform Destroy (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}

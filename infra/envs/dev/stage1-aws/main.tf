@@ -27,6 +27,11 @@ variable "node_capacity_type" {
   default     = "ON_DEMAND"
 }
 
+variable "cluster_public_access_cidrs" {
+  description = "CIDR blocks allowed to access the EKS cluster public API endpoint. Provide your current public IP as a /32 (e.g., ['203.0.113.42/32']). REQUIRED - no default to prevent unrestricted access."
+  type        = list(string)
+}
+
 # ─── VPC Module ───
 module "vpc" {
   source       = "../../../modules/vpc"
@@ -51,6 +56,7 @@ module "eks" {
   node_desired_size             = 1
   project_name                  = "finguard"
   environment                   = "dev"
+  cluster_public_access_cidrs   = var.cluster_public_access_cidrs
 }
 
 # ─── IAM Module (IRSA roles) ───
