@@ -239,8 +239,8 @@ resource "aws_security_group" "eks_cluster" {
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Allow HTTPS from anywhere to EKS API (secured by OIDC auth)"
+    cidr_blocks = var.eks_cluster_public_access_cidrs
+    description = "Allow HTTPS to EKS API from restricted CIDRs (matching public_access_cidrs)"
   }
 
   tags = merge(local.common_tags, {

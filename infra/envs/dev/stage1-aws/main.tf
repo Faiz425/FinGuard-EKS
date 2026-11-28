@@ -34,9 +34,10 @@ variable "cluster_public_access_cidrs" {
 
 # ─── VPC Module ───
 module "vpc" {
-  source       = "../../../modules/vpc"
-  project_name = "finguard"
-  environment  = "dev"
+  source                          = "../../../modules/vpc"
+  project_name                    = "finguard"
+  environment                     = "dev"
+  eks_cluster_public_access_cidrs = var.cluster_public_access_cidrs
 }
 
 # ─── EKS Module ───
