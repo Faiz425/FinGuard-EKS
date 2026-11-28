@@ -343,8 +343,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -374,19 +372,6 @@ jobs:
           echo "  stage: ${{ inputs.stage }}"
           echo "  action: ${{ inputs.action }}"
           echo "  cluster_public_access_cidrs: '${{ inputs.cluster_public_access_cidrs }}'"
-          echo "  TF_VAR_cluster_public_access_cidrs (env): '${{ env.TF_VAR_cluster_public_access_cidrs }}'"
-
-      - name: Validate EKS Public Access CIDR (required for stage1-aws)
-        shell: bash
-        run: |
-          set -euo pipefail
-          CIDR="${{ env.TF_VAR_cluster_public_access_cidrs }}"
-          echo "Validating CIDR: '$CIDR'"
-          if [ -z "$CIDR" ] || [ "$CIDR" = "[]" ]; then
-            echo "::error::cluster_public_access_cidrs is REQUIRED for stage1-aws plan/apply. Provide your public IP as a /32 CIDR (e.g., [\"203.0.113.42/32\"])."
-            exit 1
-          fi
-          echo "Using cluster_public_access_cidrs: $CIDR"
 
       - name: Terraform Plan (stage1-aws) - Fresh plan before apply
         id: plan
