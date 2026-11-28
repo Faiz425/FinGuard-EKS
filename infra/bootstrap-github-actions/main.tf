@@ -325,6 +325,20 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           }
         }
       },
+      # Fallback for EC2 create actions where RequestTag condition may not be evaluated
+      # (some EC2 create APIs don't pass tags in the request; scoped to minimal required actions)
+      {
+        Sid    = "VPCCreateFallback"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateSubnet",
+          "ec2:CreateRouteTable",
+          "ec2:CreateSecurityGroup",
+          "ec2:CreateRoute",
+          "ec2:CreateVpcEndpoint"
+        ]
+        Resource = "*"
+      },
       {
         Sid    = "VPCManage"
         Effect = "Allow"
@@ -621,6 +635,20 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Action   = ["ecr:DescribeRepositories"]
         Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
       },
+      # ECR ListTagsForResource for specific app repo (required by Terraform during plan/apply)
+      {
+        Sid      = "ECRListTagsAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:ListTagsForResource"]
+        Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
+      },
+      # ECR GetLifecyclePolicy and GetRepositoryPolicy for specific app repo (required by Terraform during plan/apply)
+      {
+        Sid      = "ECRGetPolicyAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy"]
+        Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
+      },
 
       # S3 State Bucket
       {
@@ -711,7 +739,10 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Effect = "Allow"
         Action = [
           "kms:CreateKey",
-          "kms:TagResource"
+          "kms:TagResource",
+          "kms:PutKeyPolicy",
+          "kms:CreateAlias",
+          "kms:CreateGrant"
         ]
         Resource = "*"
         Condition = {
@@ -734,7 +765,8 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "kms:Decrypt",
           "kms:GenerateDataKey",
           "kms:TagResource",
-          "kms:UntagResource"
+          "kms:UntagResource",
+          "kms:PutKeyPolicy"
         ]
         Resource = "*"
         Condition = {
@@ -949,9 +981,7 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "ecr:DeleteRepository",
           "ecr:DeleteLifecyclePolicy",
           "ecr:DeleteRepositoryPolicy",
-          "ecr:UntagResource",
-          "ecr:BatchDeleteImage",
-          "ecr:ListImages"
+          "ecr:UntagResource"
         ]
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
         Condition = {
