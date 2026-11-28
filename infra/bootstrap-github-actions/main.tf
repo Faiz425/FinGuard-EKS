@@ -751,6 +751,18 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           }
         }
       },
+      # Fallback for KMS create actions where RequestTag condition may not be evaluated
+      # (some KMS APIs don't pass tags in the request; scoped to minimal required actions)
+      {
+        Sid    = "KMSCreateFallback"
+        Effect = "Allow"
+        Action = [
+          "kms:CreateAlias",
+          "kms:CreateGrant",
+          "kms:PutKeyPolicy"
+        ]
+        Resource = "*"
+      },
       {
         Sid    = "KMSManage"
         Effect = "Allow"
