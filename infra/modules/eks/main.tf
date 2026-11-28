@@ -213,10 +213,10 @@ resource "aws_eks_node_group" "primary" {
 
 # ─── EKS Addons ───
 # VPC CNI (managed by EKS, but can be configured)
+# No addon_version pinned — let EKS use the default for the cluster version
 resource "aws_eks_addon" "vpc_cni" {
-  cluster_name  = aws_eks_cluster.main.name
-  addon_name    = "vpc-cni"
-  addon_version = "v1.16.4-eksbuild.1"
+  cluster_name = aws_eks_cluster.main.name
+  addon_name   = "vpc-cni"
 
   tags = {
     Project     = var.project_name
@@ -229,9 +229,8 @@ resource "aws_eks_addon" "vpc_cni" {
 
 # CoreDNS
 resource "aws_eks_addon" "coredns" {
-  cluster_name  = aws_eks_cluster.main.name
-  addon_name    = "coredns"
-  addon_version = "v1.11.1-eksbuild.12"
+  cluster_name = aws_eks_cluster.main.name
+  addon_name   = "coredns"
 
   tags = {
     Project     = var.project_name
@@ -244,9 +243,8 @@ resource "aws_eks_addon" "coredns" {
 
 # kube-proxy
 resource "aws_eks_addon" "kube_proxy" {
-  cluster_name  = aws_eks_cluster.main.name
-  addon_name    = "kube-proxy"
-  addon_version = "v1.31.0-eksbuild.1"
+  cluster_name = aws_eks_cluster.main.name
+  addon_name   = "kube-proxy"
 
   tags = {
     Project     = var.project_name

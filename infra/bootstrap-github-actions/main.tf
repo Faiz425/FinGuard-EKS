@@ -793,6 +793,7 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Action = [
           "kms:DescribeKey",
           "kms:ListKeys",
+          "kms:ListAliases",
           "kms:GetKeyRotationStatus",
           "kms:GetKeyPolicy",
           "kms:ListResourceTags"
