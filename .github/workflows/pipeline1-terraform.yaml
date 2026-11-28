@@ -40,8 +40,8 @@ on:
           - apply
           - destroy
       cluster_public_access_cidrs:
-        description: 'CIDR blocks for EKS public API access (e.g., ["203.0.113.42/32"]). REQUIRED for stage1-aws plan/apply - no default to prevent unrestricted access.'
-        required: false
+        description: 'CIDR blocks for EKS public API access as JSON array (e.g., ["203.0.113.42/32"]). REQUIRED for stage1-aws plan/apply - no default to prevent unrestricted access.'
+        required: true
         type: string
 
 concurrency:
@@ -249,16 +249,29 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
 
+      - name: Debug workflow_dispatch inputs
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          echo "Inputs received:"
+          echo "  environment: ${{ inputs.environment }}"
+          echo "  stage: ${{ inputs.stage }}"
+          echo "  action: ${{ inputs.action }}"
+          echo "  cluster_public_access_cidrs: '${{ inputs.cluster_public_access_cidrs }}'"
+          echo "  TF_VAR_cluster_public_access_cidrs (env): '${{ env.TF_VAR_cluster_public_access_cidrs }}'"
+
       - name: Validate EKS Public Access CIDR (required for stage1-aws)
-        if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'plan'
+        if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && (inputs.action == 'plan' || inputs.action == 'apply')
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${{ env.TF_VAR_cluster_public_access_cidrs }}" ] || [ "${{ env.TF_VAR_cluster_public_access_cidrs }}" = "[]" ]; then
+          CIDR="${{ env.TF_VAR_cluster_public_access_cidrs }}"
+          echo "Validating CIDR: '$CIDR'"
+          if [ -z "$CIDR" ] || [ "$CIDR" = "[]" ]; then
             echo "::error::cluster_public_access_cidrs is REQUIRED for stage1-aws plan/apply. Provide your public IP as a /32 CIDR (e.g., [\"203.0.113.42/32\"])."
             exit 1
           fi
-          echo "Using cluster_public_access_cidrs: ${{ env.TF_VAR_cluster_public_access_cidrs }}"
+          echo "Using cluster_public_access_cidrs: $CIDR"
 
       - name: Terraform Plan (stage1-aws)
         id: plan
@@ -350,15 +363,27 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
 
+      - name: Debug workflow_dispatch inputs
+        shell: bash
+        run: |
+          echo "Inputs received:"
+          echo "  environment: ${{ inputs.environment }}"
+          echo "  stage: ${{ inputs.stage }}"
+          echo "  action: ${{ inputs.action }}"
+          echo "  cluster_public_access_cidrs: '${{ inputs.cluster_public_access_cidrs }}'"
+          echo "  TF_VAR_cluster_public_access_cidrs (env): '${{ env.TF_VAR_cluster_public_access_cidrs }}'"
+
       - name: Validate EKS Public Access CIDR (required for stage1-aws)
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${{ env.TF_VAR_cluster_public_access_cidrs }}" ] || [ "${{ env.TF_VAR_cluster_public_access_cidrs }}" = "[]" ]; then
+          CIDR="${{ env.TF_VAR_cluster_public_access_cidrs }}"
+          echo "Validating CIDR: '$CIDR'"
+          if [ -z "$CIDR" ] || [ "$CIDR" = "[]" ]; then
             echo "::error::cluster_public_access_cidrs is REQUIRED for stage1-aws plan/apply. Provide your public IP as a /32 CIDR (e.g., [\"203.0.113.42/32\"])."
             exit 1
           fi
-          echo "Using cluster_public_access_cidrs: ${{ env.TF_VAR_cluster_public_access_cidrs }}"
+          echo "Using cluster_public_access_cidrs: $CIDR"
 
       - name: Terraform Plan (stage1-aws) - Fresh plan before apply
         id: plan
