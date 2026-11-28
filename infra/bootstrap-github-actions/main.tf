@@ -758,6 +758,7 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Effect = "Allow"
         Action = [
           "kms:CreateAlias",
+          "kms:DeleteAlias",
           "kms:CreateGrant",
           "kms:PutKeyPolicy"
         ]
