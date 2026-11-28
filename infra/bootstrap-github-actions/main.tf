@@ -614,6 +614,13 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         ]
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
       },
+      # ECR DescribeRepositories for specific app repo (required by Terraform during plan/apply)
+      {
+        Sid      = "ECRDescribeAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:DescribeRepositories"]
+        Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
+      },
 
       # S3 State Bucket
       {
@@ -747,6 +754,13 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
           "kms:ListResourceTags"
         ]
         Resource = "*"
+      },
+      # KMS ListResourceTags for specific EKS secrets key (required by Terraform during plan/apply)
+      {
+        Sid      = "KMSListResourceTagsEKSKey"
+        Effect   = "Allow"
+        Action   = ["kms:ListResourceTags"]
+        Resource = "arn:aws:kms:eu-west-2:113462084471:key/0d3ba9de-4f69-4828-9941-94a4d467c2ed"
       },
 
       # SSM Parameters
