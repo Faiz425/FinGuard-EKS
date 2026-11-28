@@ -343,6 +343,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
