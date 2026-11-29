@@ -15,7 +15,7 @@ image:
   pullPolicy: Always
   # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
   # CI/CD pipeline will override with git SHA at deploy time.
-  tag: "f933ca59e5a45a989247fcc80c6cd1af0017f19f"
+  tag: "6133c7b95c9016d51b023b0020cdd9c3a0371274"
 
 imagePullSecrets: []
 
