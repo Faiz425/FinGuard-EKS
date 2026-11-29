@@ -381,7 +381,7 @@ jobs:
 
   tf-destroy-stage2:
     name: Terraform Destroy (Stage 2 - K8s)
-    runs-on: [self-hosted, finguard-temp]
+    runs-on: self-hosted
     timeout-minutes: 30
     needs: [tf-format-validate]
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
@@ -508,7 +508,7 @@ jobs:
 
   tf-plan-stage2:
     name: Terraform Plan (Stage 2 - K8s)
-    runs-on: [self-hosted, finguard-temp]
+    runs-on: self-hosted
     timeout-minutes: 20
     environment: ${{ inputs.environment || 'dev' }}
     needs: [tf-format-validate, tf-security-scan]
@@ -573,7 +573,7 @@ jobs:
 
   tf-apply-stage2:
     name: Terraform Apply (Stage 2 - K8s)
-    runs-on: [self-hosted, finguard-temp]
+    runs-on: self-hosted
     timeout-minutes: 30
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
