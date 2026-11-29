@@ -44,10 +44,11 @@ module "vpc" {
 module "eks" {
   source                        = "../../../modules/eks"
   cluster_name                  = "finguard-dev"
-  cluster_version               = "1.31"
+  cluster_version               = "1.32"
   vpc_id                        = module.vpc.vpc_id
   private_subnet_ids            = module.vpc.private_subnet_ids
   public_subnet_ids             = module.vpc.public_subnet_ids
+  node_subnet_ids               = module.vpc.public_subnet_ids
   security_group_eks_cluster_id = module.vpc.security_group_eks_cluster_id
   security_group_eks_nodes_id   = module.vpc.security_group_eks_nodes_id
   node_capacity_type            = var.node_capacity_type
@@ -86,18 +87,10 @@ module "ecr" {
 # ─── EBS CSI Driver Addon (depends on both EKS cluster and IAM IRSA role) ───
 # This breaks the EKS ↔ IAM dependency cycle by creating the addon at root level
 resource "aws_eks_addon" "ebs_csi_driver" {
-  cluster_name  = module.eks.cluster_id
-  addon_name    = "aws-ebs-csi-driver"
-  addon_version = "v1.31.0-eksbuild.1"
-
+  cluster_name             = module.eks.cluster_id
+  addon_name               = "aws-ebs-csi-driver"
+  addon_version            = "v1.32.0-eksbuild.1"
   service_account_role_arn = module.iam.ebs_csi_driver_role_arn
-
-  configuration_values = jsonencode({
-    serviceAccount = {
-      create = false
-      name   = "ebs-csi-controller-sa"
-    }
-  })
 
   tags = {
     Project     = "finguard"

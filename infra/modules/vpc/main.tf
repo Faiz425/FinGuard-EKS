@@ -257,14 +257,6 @@ resource "aws_security_group" "eks_nodes" {
   description = "EKS worker nodes security group"
   vpc_id      = aws_vpc.main.id
 
-  ingress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = [var.vpc_cidr]
-    description = "Allow internal VPC traffic to worker nodes"
-  }
-
   egress {
     from_port   = 0
     to_port     = 0
@@ -318,4 +310,15 @@ resource "aws_security_group_rule" "eks_nodes_self" {
   security_group_id        = aws_security_group.eks_nodes.id
   source_security_group_id = aws_security_group.eks_nodes.id
   description              = "Allow worker nodes to communicate with each other"
+}
+
+# Allow internal VPC traffic to worker nodes (managed as separate rule to avoid inline+rule ownership conflict)
+resource "aws_security_group_rule" "eks_nodes_from_vpc_cidr" {
+  type              = "ingress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  security_group_id = aws_security_group.eks_nodes.id
+  cidr_blocks       = [var.vpc_cidr]
+  description       = "Allow internal VPC traffic to worker nodes"
 }

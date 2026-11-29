@@ -216,10 +216,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'plan') ||
-      github.event_name == 'push' ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'plan'
     permissions:
       contents: read
       id-token: write
