@@ -31,7 +31,7 @@ on:
           - stage1-aws
           - stage2-k8s
       action:
-        description: 'Terraform action'
+        description: 'Terraform action (required for stage2-k8s and destroy; ignored for stage1-aws which runs plan→apply in sequence)'
         required: true
         default: 'plan'
         type: choice
@@ -216,7 +216,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'plan'
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws'
     permissions:
       contents: read
       id-token: write
@@ -254,12 +254,10 @@ jobs:
           echo "Inputs received:"
           echo "  environment: ${{ inputs.environment }}"
           echo "  stage: ${{ inputs.stage }}"
-          echo "  action: ${{ inputs.action }}"
           echo "  cluster_public_access_cidrs: '${{ inputs.cluster_public_access_cidrs }}'"
           echo "  TF_VAR_cluster_public_access_cidrs (env): '${{ env.TF_VAR_cluster_public_access_cidrs }}'"
 
       - name: Validate EKS Public Access CIDR (required for stage1-aws)
-        if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && (inputs.action == 'plan' || inputs.action == 'apply')
         shell: bash
         run: |
           set -euo pipefail
@@ -302,7 +300,7 @@ jobs:
       - name: Upload Plan Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: terraform-plan-stage1-${{ env.TF_ENV }}
+          name: terraform-plan-stage1-${{ env.TF_ENV }}-${{ github.run_id }}
           path: ${{ env.STAGE1_DIR }}/tfplan
           retention-days: 7
 
@@ -334,8 +332,8 @@ jobs:
     name: Terraform Apply (Stage 1 - AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'apply'
+    needs: [tf-plan-stage1]
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws'
     environment: ${{ inputs.environment || 'dev' }}
     permissions:
       contents: read
@@ -361,44 +359,23 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
 
-      - name: Debug workflow_dispatch inputs
-        shell: bash
-        run: |
-          echo "Inputs received:"
-          echo "  environment: ${{ inputs.environment }}"
-          echo "  stage: ${{ inputs.stage }}"
-          echo "  action: ${{ inputs.action }}"
-          echo "  cluster_public_access_cidrs: '${{ inputs.cluster_public_access_cidrs }}'"
-
-      - name: Terraform Plan (stage1-aws) - Fresh plan before apply
-        id: plan
-        working-directory: ${{ env.STAGE1_DIR }}
-        env:
-          TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
-        shell: bash
-        run: |
-          set +e
-          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color
-          PLAN_EXIT=$?
-          set -e
-
-          case "$PLAN_EXIT" in
-            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
-            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
-          esac
+      - name: Download Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-stage1-${{ env.TF_ENV }}-${{ github.run_id }}
+          path: ${{ env.STAGE1_DIR }}
 
       - name: Terraform Apply (stage1-aws)
-        if: steps.plan.outputs.has_changes == 'true'
+        if: needs.tf-plan-stage1.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform apply -lock-timeout=5m tfplan
 
       - name: No changes to apply
-        if: steps.plan.outputs.has_changes == 'false'
+        if: needs.tf-plan-stage1.outputs.has_changes == 'false'
         run: echo "No changes to apply"
 
       - name: Verify Deployment
-        if: steps.plan.outputs.has_changes == 'true'
+        if: needs.tf-plan-stage1.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform output
 
