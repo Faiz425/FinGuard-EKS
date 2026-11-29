@@ -310,9 +310,21 @@ jobs:
         run: |
           # Wait for ArgoCD to sync the application
           echo "Waiting for ArgoCD application sync..."
+
+          # First, check if the application exists
+          echo "Checking if ArgoCD application 'finguard' exists in namespace 'argocd'..."
+          if kubectl get application finguard -n argocd >/dev/null 2>&1; then
+            echo "✅ Application 'finguard' EXISTS in namespace 'argocd'"
+          else
+            echo "❌ Application 'finguard' does NOT exist in namespace 'argocd'"
+            echo "Listing all ArgoCD applications in argocd namespace:"
+            kubectl get applications -n argocd 2>&1 || true
+            exit 1
+          fi
+
           for i in {1..30}; do
-            STATUS=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
-            HEALTH=$(kubectl get application finguard -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
+            STATUS=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}')
+            HEALTH=$(kubectl get application finguard -n argocd -o jsonpath='{.status.health.status}')
             echo "Sync: $STATUS, Health: $HEALTH"
             if [[ "$STATUS" == "Synced" && "$HEALTH" == "Healthy" ]]; then
               echo "✅ ArgoCD sync successful!"
