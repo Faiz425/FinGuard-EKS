@@ -178,7 +178,7 @@ resource "aws_eks_node_group" "primary" {
   cluster_name    = aws_eks_cluster.main.name
   node_group_name = var.node_group_name
   node_role_arn   = aws_iam_role.eks_nodes.arn
-  subnet_ids      = var.private_subnet_ids
+  subnet_ids      = var.node_subnet_ids != null ? var.node_subnet_ids : var.private_subnet_ids
 
   capacity_type  = var.node_capacity_type
   instance_types = var.node_instance_types

@@ -86,3 +86,9 @@ variable "cluster_public_access_cidrs" {
   description = "CIDR blocks allowed to access the EKS cluster public API endpoint. Provide your current public IP as a /32 (e.g., ['203.0.113.42/32']). REQUIRED - no default to prevent unrestricted access."
   type        = list(string)
 }
+
+variable "node_subnet_ids" {
+  description = "Subnet IDs for EKS node group (defaults to private_subnet_ids)"
+  type        = list(string)
+  default     = null
+}
