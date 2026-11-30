@@ -120,19 +120,4 @@ resource "helm_release" "nginx_ingress" {
 }
 
 # ─── IngressClass ───
-resource "kubernetes_manifest" "ingress_class" {
-  manifest = {
-    apiVersion = "networking.k8s.io/v1"
-    kind       = "IngressClass"
-    metadata = {
-      name = "nginx"
-      annotations = {
-        "ingressclass.kubernetes.io/is-default-class" = "true"
-      }
-    }
-    spec = {
-      controller = "k8s.io/ingress-nginx"
-    }
-  }
-  depends_on = [helm_release.nginx_ingress]
-}
+# Managed by the ingress-nginx helm chart; do not manage separately to avoid conflicts.
