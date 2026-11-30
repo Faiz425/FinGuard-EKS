@@ -334,18 +334,6 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         }
       },
       {
-        Sid    = "VPCCreateFallback"
-        Effect = "Allow"
-        Action = [
-          "ec2:CreateSubnet",
-          "ec2:CreateRouteTable",
-          "ec2:CreateSecurityGroup",
-          "ec2:CreateRoute",
-          "ec2:CreateVpcEndpoint"
-        ]
-        Resource = "*"
-      },
-      {
         Sid    = "VPCManage"
         Effect = "Allow"
         Action = [
@@ -369,7 +357,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "ec2:RevokeSecurityGroupEgress",
           "ec2:ModifyVpcEndpoint"
         ]
-        Resource = "*"
+        Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
         Condition = {
           StringEquals = {
             "aws:ResourceTag/Project" = "finguard"
@@ -380,7 +368,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Sid      = "VPCDescribe"
         Effect   = "Allow"
         Action   = ["ec2:Describe*"]
-        Resource = "*"
+        Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
       },
       {
         Sid    = "ELBCreate"
@@ -414,7 +402,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "elasticloadbalancing:AddTags",
           "elasticloadbalancing:RemoveTags"
         ]
-        Resource = "*"
+        Resource = "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
         Condition = {
           StringEquals = {
             "aws:ResourceTag/Project" = "finguard"
@@ -425,7 +413,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Sid      = "ELBDescribe"
         Effect   = "Allow"
         Action   = ["elasticloadbalancing:Describe*"]
-        Resource = "*"
+        Resource = "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
       }
     ]
   })
@@ -447,7 +435,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
           "eks:CreateAddon",
           "eks:TagResource"
         ]
-        Resource = "*"
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -506,13 +494,13 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
         Sid      = "EKSAccessPoliciesList"
         Effect   = "Allow"
         Action   = ["eks:ListAccessPolicies"]
-        Resource = "*"
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
       },
       {
         Sid      = "EKSDescribe"
         Effect   = "Allow"
         Action   = ["eks:Describe*", "eks:List*"]
-        Resource = "*"
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
       }
     ]
   })
@@ -575,7 +563,10 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
           "iam:SimulatePrincipalPolicy",
           "iam:ListAttachedRolePolicies"
         ]
-        Resource = "*"
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
+        ]
       },
       {
         Sid      = "IAMPassRole"
@@ -725,7 +716,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
           "route53:CreateHostedZone",
           "route53:AssociateVPCWithHostedZone"
         ]
-        Resource = "*"
+        Resource = "arn:aws:route53:::hostedzone/*"
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -757,7 +748,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
           "route53:ListHostedZonesByName",
           "route53:GetChange"
         ]
-        Resource = "*"
+        Resource = "arn:aws:route53:::hostedzone/*"
       },
       {
         Sid    = "KMSCreate"
@@ -769,23 +760,12 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
           "kms:CreateAlias",
           "kms:CreateGrant"
         ]
-        Resource = "*"
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
           }
         }
-      },
-      {
-        Sid    = "KMSCreateFallback"
-        Effect = "Allow"
-        Action = [
-          "kms:CreateAlias",
-          "kms:DeleteAlias",
-          "kms:CreateGrant",
-          "kms:PutKeyPolicy"
-        ]
-        Resource = "*"
       },
       {
         Sid    = "KMSManage"
@@ -804,7 +784,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
           "kms:UntagResource",
           "kms:PutKeyPolicy"
         ]
-        Resource = "*"
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -822,7 +802,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
           "kms:GetKeyPolicy",
           "kms:ListResourceTags"
         ]
-        Resource = "*"
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
       },
       {
         Sid      = "KMSListResourceTagsEKSKey"
