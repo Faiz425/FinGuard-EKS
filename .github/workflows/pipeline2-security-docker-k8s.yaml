@@ -305,7 +305,7 @@ jobs:
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
         with:
-          version: 'v1.29.0'  # Match EKS 1.29 cluster version
+          version: 'v1.32.0'  # Match EKS 1.32 cluster version
           install-only: true
 
       - name: Update kubeconfig

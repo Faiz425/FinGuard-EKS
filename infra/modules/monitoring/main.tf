@@ -90,11 +90,13 @@ resource "helm_release" "kube_prometheus_stack" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  # Wait for resources to be ready (increased for CRD installation + full stack deployment)
-  timeout         = 900
-  wait_for_jobs   = true
-  cleanup_on_fail = true
-  atomic          = true
+  # Wait for resources to be ready (increased for CRD installation + full stack deployment + PVC provisioning)
+  # 1200s = 20 minutes allows time for: CRD registration, PVC binding on gp2, public image pulls, DaemonSet rollout
+  timeout       = 1200
+  wait_for_jobs = true
+  # On failure, preserve resources for debugging rather than auto-cleanup (atomic=true+cleanup_on_fail=true hides evidence)
+  cleanup_on_fail = false
+  atomic          = false
   reuse_values    = true
   skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
   force_update    = false

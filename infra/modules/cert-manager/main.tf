@@ -80,10 +80,10 @@ resource "helm_release" "cert_manager" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout         = 900
+  timeout         = 1200
   wait_for_jobs   = true
-  cleanup_on_fail = true
-  atomic          = true
+  cleanup_on_fail = false
+  atomic          = false
   reuse_values    = true
   skip_crds       = false # CertManager requires CRDs
 
