@@ -168,10 +168,11 @@ resource "helm_release" "cert_manager" {
 # The Helm release installs ClusterIssuer, Certificate, and other CRDs.
 # Terraform's Kubernetes provider validates manifests during plan by querying the API server.
 # This sleep ensures CRDs are registered before kubernetes_manifest resources are planned/applied.
+# Increased to 120s to allow webhook pods to become ready after CRD installation
 resource "time_sleep" "wait_for_cert_manager_crds" {
   depends_on = [helm_release.cert_manager]
 
-  create_duration = "60s"
+  create_duration = "120s"
 }
 
 # ─── Self-Signed ClusterIssuer (for dev without public domain) ───
