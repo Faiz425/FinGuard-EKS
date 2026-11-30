@@ -130,28 +130,28 @@ resource "kubernetes_service_account" "kube_state_metrics" {
 # Chart version 67.0.0 corresponds to kube-prometheus-stack with Prometheus 2.53.x, Grafana 10.x
 # Write values to a local file to avoid Helm --set parsing issues with complex nested objects
 resource "local_file" "monitoring_values" {
-  content  = templatefile("${path.module}/values/monitoring.yaml.tpl", {
-    is_dev                  = local.is_dev
-    retention_days          = var.retention_days
-    storage_size            = var.storage_size
-    storage_class_name      = var.storage_class_name
-    grafana_admin_password  = var.grafana_admin_password
-    prometheus_requests_cpu = local.prometheus_requests_cpu
+  content = templatefile("${path.module}/values/monitoring.yaml.tpl", {
+    is_dev                     = local.is_dev
+    retention_days             = var.retention_days
+    storage_size               = var.storage_size
+    storage_class_name         = var.storage_class_name
+    grafana_admin_password     = var.grafana_admin_password
+    prometheus_requests_cpu    = local.prometheus_requests_cpu
     prometheus_requests_memory = local.prometheus_requests_memory
-    prometheus_limits_cpu   = local.prometheus_limits_cpu
-    prometheus_limits_memory = local.prometheus_limits_memory
-    grafana_requests_cpu    = local.grafana_requests_cpu
-    grafana_requests_memory = local.grafana_requests_memory
-    grafana_limits_cpu      = local.grafana_limits_cpu
-    grafana_limits_memory   = local.grafana_limits_memory
-    nodeexporter_requests_cpu = local.nodeexporter_requests_cpu
-    nodeexporter_requests_mem = local.nodeexporter_requests_mem
-    nodeexporter_limits_cpu = local.nodeexporter_limits_cpu
-    nodeexporter_limits_mem = local.nodeexporter_limits_mem
-    ksmetrics_requests_cpu  = local.ksmetrics_requests_cpu
-    ksmetrics_requests_mem  = local.ksmetrics_requests_mem
-    ksmetrics_limits_cpu    = local.ksmetrics_limits_cpu
-    ksmetrics_limits_mem    = local.ksmetrics_limits_mem
+    prometheus_limits_cpu      = local.prometheus_limits_cpu
+    prometheus_limits_memory   = local.prometheus_limits_memory
+    grafana_requests_cpu       = local.grafana_requests_cpu
+    grafana_requests_memory    = local.grafana_requests_memory
+    grafana_limits_cpu         = local.grafana_limits_cpu
+    grafana_limits_memory      = local.grafana_limits_memory
+    nodeexporter_requests_cpu  = local.nodeexporter_requests_cpu
+    nodeexporter_requests_mem  = local.nodeexporter_requests_mem
+    nodeexporter_limits_cpu    = local.nodeexporter_limits_cpu
+    nodeexporter_limits_mem    = local.nodeexporter_limits_mem
+    ksmetrics_requests_cpu     = local.ksmetrics_requests_cpu
+    ksmetrics_requests_mem     = local.ksmetrics_requests_mem
+    ksmetrics_limits_cpu       = local.ksmetrics_limits_cpu
+    ksmetrics_limits_mem       = local.ksmetrics_limits_mem
   })
   filename = "${path.module}/.monitoring-values.yaml"
 }
