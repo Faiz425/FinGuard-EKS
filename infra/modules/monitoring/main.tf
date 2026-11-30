@@ -1,6 +1,27 @@
 # Monitoring Module - kube-prometheus-stack (Prometheus, Grafana, AlertManager, Node Exporter, Kube State Metrics)
 # Usage: module "monitoring" { source = "../../modules/monitoring" ... }
 
+terraform {
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.23"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.10"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.9"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.4"
+    }
+  }
+}
+
 locals {
   common_tags = {
     Project     = var.project_name
@@ -107,6 +128,34 @@ resource "kubernetes_service_account" "kube_state_metrics" {
 
 # ─── kube-prometheus-stack Helm Release ───
 # Chart version 67.0.0 corresponds to kube-prometheus-stack with Prometheus 2.53.x, Grafana 10.x
+# Write values to a local file to avoid Helm --set parsing issues with complex nested objects
+resource "local_file" "monitoring_values" {
+  content  = templatefile("${path.module}/values/monitoring.yaml.tpl", {
+    is_dev                  = local.is_dev
+    retention_days          = var.retention_days
+    storage_size            = var.storage_size
+    storage_class_name      = var.storage_class_name
+    grafana_admin_password  = var.grafana_admin_password
+    prometheus_requests_cpu = local.prometheus_requests_cpu
+    prometheus_requests_memory = local.prometheus_requests_memory
+    prometheus_limits_cpu   = local.prometheus_limits_cpu
+    prometheus_limits_memory = local.prometheus_limits_memory
+    grafana_requests_cpu    = local.grafana_requests_cpu
+    grafana_requests_memory = local.grafana_requests_memory
+    grafana_limits_cpu      = local.grafana_limits_cpu
+    grafana_limits_memory   = local.grafana_limits_memory
+    nodeexporter_requests_cpu = local.nodeexporter_requests_cpu
+    nodeexporter_requests_mem = local.nodeexporter_requests_mem
+    nodeexporter_limits_cpu = local.nodeexporter_limits_cpu
+    nodeexporter_limits_mem = local.nodeexporter_limits_mem
+    ksmetrics_requests_cpu  = local.ksmetrics_requests_cpu
+    ksmetrics_requests_mem  = local.ksmetrics_requests_mem
+    ksmetrics_limits_cpu    = local.ksmetrics_limits_cpu
+    ksmetrics_limits_mem    = local.ksmetrics_limits_mem
+  })
+  filename = "${path.module}/.monitoring-values.yaml"
+}
+
 resource "helm_release" "kube_prometheus_stack" {
   name       = "kube-prometheus-stack"
   repository = "https://prometheus-community.github.io/helm-charts"
@@ -116,7 +165,7 @@ resource "helm_release" "kube_prometheus_stack" {
 
   # Wait for resources to be ready (increased for CRD installation + full stack deployment + PVC provisioning)
   # 1200s = 20 minutes allows time for: CRD registration, PVC binding on gp2, public image pulls, DaemonSet rollout
-  timeout       = 1200
+  timeout       = 1800
   wait_for_jobs = true
   # On failure, preserve resources for debugging rather than auto-cleanup (atomic=true+cleanup_on_fail=true hides evidence)
   cleanup_on_fail = false
@@ -125,319 +174,15 @@ resource "helm_release" "kube_prometheus_stack" {
   skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
   force_update    = false
 
-  # ServiceAccount configuration - use pre-created IRSA accounts
-  set {
-    name  = "prometheus.serviceAccount.name"
-    value = "prometheus"
-  }
-  set {
-    name  = "prometheus.serviceAccount.create"
-    value = "false"
-  }
-  set {
-    name  = "grafana.serviceAccount.name"
-    value = "grafana"
-  }
-  set {
-    name  = "grafana.serviceAccount.create"
-    value = "false"
-  }
-  set {
-    name  = "nodeExporter.serviceAccount.name"
-    value = "node-exporter"
-  }
-  set {
-    name  = "nodeExporter.serviceAccount.create"
-    value = "false"
-  }
-  set {
-    name  = "kubeStateMetrics.serviceAccount.name"
-    value = "kube-state-metrics"
-  }
-  set {
-    name  = "kubeStateMetrics.serviceAccount.create"
-    value = "false"
-  }
-
-  # Prometheus configuration
-  set {
-    name  = "prometheus.prometheusSpec.retention"
-    value = var.retention_days
-  }
-  # Storage: emptyDir for dev (no PVC binding issues), PVC for prod
-  # Use proper YAML for emptyDir: {} and null for volumeClaimTemplate
-  set {
-    name  = "prometheus.prometheusSpec.storageSpec.emptyDir"
-    value = local.is_dev ? "{}" : "null"
-  }
-  set {
-    name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate"
-    value = local.is_dev ? "null" : ""
-  }
-  # For prod, set PVC size and storageClass via nested sets (Helm handles merge)
-  set {
-    name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage"
-    value = local.is_dev ? "" : var.storage_size
-  }
-  set {
-    name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
-    value = local.is_dev ? "" : var.storage_class_name
-  }
-  set {
-    name  = "prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues"
-    value = "false"
-  }
-  set {
-    name  = "prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues"
-    value = "false"
-  }
-  set {
-    name  = "prometheus.prometheusSpec.enableRemoteWriteReceiver"
-    value = "false"
-  }
-  set {
-    name  = "prometheus.prometheusSpec.resources.requests.cpu"
-    value = local.prometheus_requests_cpu
-  }
-  set {
-    name  = "prometheus.prometheusSpec.resources.requests.memory"
-    value = local.prometheus_requests_memory
-  }
-  set {
-    name  = "prometheus.prometheusSpec.resources.limits.cpu"
-    value = local.prometheus_limits_cpu
-  }
-  set {
-    name  = "prometheus.prometheusSpec.resources.limits.memory"
-    value = local.prometheus_limits_memory
-  }
-  # Use official public images (Quay/Docker Hub)
-  set {
-    name  = "prometheus.prometheusSpec.image.repository"
-    value = "quay.io/prometheus/prometheus"
-  }
-  set {
-    name  = "prometheus.prometheusSpec.image.tag"
-    value = "v2.53.2"
-  }
-  set {
-    name  = "prometheus.prometheusSpec.image.pullPolicy"
-    value = "IfNotPresent"
-  }
-
-  # Disable control-plane components that create ServiceMonitors requiring prometheus.serviceAccount.create=true
-  set {
-    name  = "kubeApiServer.enabled"
-    value = "false"
-  }
-  set {
-    name  = "kubeControllerManager.enabled"
-    value = "false"
-  }
-  set {
-    name  = "kubeScheduler.enabled"
-    value = "false"
-  }
-  set {
-    name  = "kubelet.enabled"
-    value = "false"
-  }
-  set {
-    name  = "kubeProxy.enabled"
-    value = "false"
-  }
-  set {
-    name  = "kubeEtcd.enabled"
-    value = "false"
-  }
-  set {
-    name  = "coreDns.enabled"
-    value = "false"
-  }
-
-  # Grafana configuration
-  set {
-    name  = "grafana.enabled"
-    value = "true"
-  }
-  # Persistence: disabled for dev (emptyDir), enabled for prod
-  set {
-    name  = "grafana.persistence.enabled"
-    value = local.is_dev ? "false" : "true"
-  }
-  set {
-    name  = "grafana.persistence.size"
-    value = local.is_dev ? "" : "5Gi"
-  }
-  set {
-    name  = "grafana.persistence.storageClassName"
-    value = local.is_dev ? "" : var.storage_class_name
-  }
-  set {
-    name  = "grafana.adminPassword"
-    value = var.grafana_admin_password
-  }
-  set {
-    name  = "grafana.image.pullPolicy"
-    value = "IfNotPresent"
-  }
-  set {
-    name  = "grafana.sidecar.dashboards.enabled"
-    value = "true"
-  }
-  set {
-    name  = "grafana.sidecar.datasources.enabled"
-    value = "true"
-  }
-  set {
-    name  = "grafana.resources.requests.cpu"
-    value = local.grafana_requests_cpu
-  }
-  set {
-    name  = "grafana.resources.requests.memory"
-    value = local.grafana_requests_memory
-  }
-  set {
-    name  = "grafana.resources.limits.cpu"
-    value = local.grafana_limits_cpu
-  }
-  set {
-    name  = "grafana.resources.limits.memory"
-    value = local.grafana_limits_memory
-  }
-  # Use official public images (Docker Hub)
-  set {
-    name  = "grafana.image.repository"
-    value = "docker.io/grafana/grafana"
-  }
-  set {
-    name  = "grafana.image.tag"
-    value = "10.4.1"
-  }
-
-  # Disable admission webhooks to avoid GHCR image-pull dependency
-  set {
-    name  = "prometheusOperator.admissionWebhooks.enabled"
-    value = "false"
-  }
-  set {
-    name  = "prometheusOperator.admissionWebhooks.patch.enabled"
-    value = "false"
-  }
-  # Use official public images (Quay)
-  set {
-    name  = "prometheusOperator.image.repository"
-    value = "quay.io/prometheus-operator/prometheus-operator"
-  }
-  set {
-    name  = "prometheusOperator.image.tag"
-    value = "v0.74.0"
-  }
-  set {
-    name  = "prometheusOperator.image.pullPolicy"
-    value = "IfNotPresent"
-  }
-
-  # AlertManager (optional, disabled for dev to save resources)
-  set {
-    name  = "alertmanager.enabled"
-    value = "false"
-  }
-
-  # Node Exporter configuration
-  set {
-    name  = "nodeExporter.enabled"
-    value = "true"
-  }
-  set {
-    name  = "nodeExporter.resources.requests.cpu"
-    value = local.nodeexporter_requests_cpu
-  }
-  set {
-    name  = "nodeExporter.resources.requests.memory"
-    value = local.nodeexporter_requests_mem
-  }
-  set {
-    name  = "nodeExporter.resources.limits.cpu"
-    value = local.nodeexporter_limits_cpu
-  }
-  set {
-    name  = "nodeExporter.resources.limits.memory"
-    value = local.nodeexporter_limits_mem
-  }
-  # Use official public images (Quay)
-  set {
-    name  = "nodeExporter.image.repository"
-    value = "quay.io/prometheus/node-exporter"
-  }
-  set {
-    name  = "nodeExporter.image.tag"
-    value = "v1.8.1"
-  }
-  set {
-    name  = "nodeExporter.image.pullPolicy"
-    value = "IfNotPresent"
-  }
-  # Dev: tolerate scheduling on control-plane nodes if needed
-  set {
-    name  = "nodeExporter.tolerations[0].key"
-    value = "node-role.kubernetes.io/control-plane"
-  }
-  set {
-    name  = "nodeExporter.tolerations[0].operator"
-    value = "Exists"
-  }
-  set {
-    name  = "nodeExporter.tolerations[0].effect"
-    value = "NoSchedule"
-  }
-
-  # Kube State Metrics configuration
-  set {
-    name  = "kubeStateMetrics.enabled"
-    value = "true"
-  }
-  set {
-    name  = "kubeStateMetrics.resources.requests.cpu"
-    value = local.ksmetrics_requests_cpu
-  }
-  set {
-    name  = "kubeStateMetrics.resources.requests.memory"
-    value = local.ksmetrics_requests_mem
-  }
-  set {
-    name  = "kubeStateMetrics.resources.limits.cpu"
-    value = local.ksmetrics_limits_cpu
-  }
-  set {
-    name  = "kubeStateMetrics.resources.limits.memory"
-    value = local.ksmetrics_limits_mem
-  }
-  # Use official public images (Docker Hub)
-  set {
-    name  = "kubeStateMetrics.image.repository"
-    value = "docker.io/kube-state-metrics/kube-state-metrics"
-  }
-  set {
-    name  = "kubeStateMetrics.image.tag"
-    value = "v2.10.1"
-  }
-  set {
-    name  = "kubeStateMetrics.image.pullPolicy"
-    value = "IfNotPresent"
-  }
-
-  # Prometheus Adapter (for HPA custom metrics)
-  set {
-    name  = "prometheusAdapter.enabled"
-    value = "false"
-  }
+  # Use values file to avoid Helm --set parsing issues
+  values = [local_file.monitoring_values.content]
 
   depends_on = [
     kubernetes_service_account.prometheus,
     kubernetes_service_account.grafana,
     kubernetes_service_account.node_exporter,
     kubernetes_service_account.kube_state_metrics,
+    local_file.monitoring_values,
   ]
 }
 

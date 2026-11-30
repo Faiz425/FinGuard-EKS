@@ -15,6 +15,10 @@ terraform {
       source  = "hashicorp/time"
       version = "~> 0.9"
     }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.4"
+    }
   }
 }
 
@@ -62,6 +66,12 @@ resource "kubernetes_namespace" "argocd" {
 }
 
 # ─── ArgoCD Helm Release ───
+# Write values to a local file to avoid Helm --set parsing issues with commas in CSV
+resource "local_file" "argocd_values" {
+  content  = templatefile("${path.module}/values/argocd.yaml.tpl", {})
+  filename = "${path.module}/.argocd-values.yaml"
+}
+
 resource "helm_release" "argocd" {
   name       = "argocd"
   repository = "https://argoproj.github.io/argo-helm"
@@ -74,144 +84,12 @@ resource "helm_release" "argocd" {
   cleanup_on_fail = false
   atomic          = false
   reuse_values    = true
+  reset_values    = false
 
-  # ArgoCD configuration
-  set {
-    name  = "server.service.type"
-    value = "ClusterIP"
-  }
-  set {
-    name  = "server.insecure"
-    value = "true" # For dev - TLS handled by NGINX Ingress
-  }
-  set {
-    name  = "server.ingress.enabled"
-    value = "false" # We'll use our own Ingress via NGINX
-  }
-  set {
-    name  = "configs.cm.application.instanceLabelKey"
-    value = "argocd.argoproj.io/instance"
-  }
-  set {
-    name  = "configs.cm.server.insecure"
-    value = "true"
-  }
-  set {
-    name  = "configs.cm.server.rootpath"
-    value = "/argocd"
-  }
-  set {
-    name  = "configs.rbac.policy.default"
-    value = "role:readonly"
-  }
-  set {
-    name  = "configs.rbac.policy.csv"
-    value = "p,role:admin,applications,*,*,*,allow\np,role:admin,clusters,*,*,*,allow\np,role:admin,repositories,*,*,*,allow\np,role:admin,projects,*,*,*,allow\np,role:admin,gpgkeys,*,*,*,allow\np,role:readonly,applications,get,*,*,allow\np,role:readonly,clusters,get,*,*,allow\np,role:readonly,repositories,get,*,*,allow\np,role:readonly,projects,get,*,*,allow"
-  }
+  # Use values file to avoid Helm --set parsing issues with commas in CSV
+  values = [local_file.argocd_values.content]
 
-  # Resource limits for dev
-  set {
-    name  = "server.resources.limits.cpu"
-    value = "500m"
-  }
-  set {
-    name  = "server.resources.limits.memory"
-    value = "512Mi"
-  }
-  set {
-    name  = "server.resources.requests.cpu"
-    value = "100m"
-  }
-  set {
-    name  = "server.resources.requests.memory"
-    value = "256Mi"
-  }
-  set {
-    name  = "repoServer.resources.limits.cpu"
-    value = "500m"
-  }
-  set {
-    name  = "repoServer.resources.limits.memory"
-    value = "256Mi"
-  }
-  set {
-    name  = "repoServer.resources.requests.cpu"
-    value = "100m"
-  }
-  set {
-    name  = "repoServer.resources.requests.memory"
-    value = "128Mi"
-  }
-  set {
-    name  = "applicationController.resources.limits.cpu"
-    value = "1000m"
-  }
-  set {
-    name  = "applicationController.resources.limits.memory"
-    value = "1Gi"
-  }
-  set {
-    name  = "applicationController.resources.requests.cpu"
-    value = "200m"
-  }
-  set {
-    name  = "applicationController.resources.requests.memory"
-    value = "256Mi"
-  }
-
-  # Disable dex (not needed for dev)
-  set {
-    name  = "dex.enabled"
-    value = "false"
-  }
-  set {
-    name  = "notifications.enabled"
-    value = "false"
-  }
-  set {
-    name  = "redis.enabled"
-    value = "true"
-  }
-  set {
-    name  = "redis-ha.enabled"
-    value = "false"
-  }
-
-  # Use official public images (Quay/Docker Hub)
-  set {
-    name  = "server.image.repository"
-    value = "quay.io/argoproj/argocd"
-  }
-  set {
-    name  = "server.image.tag"
-    value = "v2.12.5"
-  }
-  set {
-    name  = "repoServer.image.repository"
-    value = "quay.io/argoproj/argocd"
-  }
-  set {
-    name  = "repoServer.image.tag"
-    value = "v2.12.5"
-  }
-  set {
-    name  = "applicationController.image.repository"
-    value = "quay.io/argoproj/argocd"
-  }
-  set {
-    name  = "applicationController.image.tag"
-    value = "v2.12.5"
-  }
-  set {
-    name  = "redis.image.repository"
-    value = "docker.io/redis"
-  }
-  set {
-    name  = "redis.image.tag"
-    value = "7.2.5-alpine"
-  }
-
-  depends_on = [kubernetes_namespace.argocd]
+  depends_on = [kubernetes_namespace.argocd, local_file.argocd_values]
 }
 
 # ─── Wait for ArgoCD CRDs to be registered ───

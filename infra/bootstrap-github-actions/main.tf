@@ -571,7 +571,6 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         ]
         Resource = "*"
       },
-
       # ECR Repositories - separate auth token from repo operations
       {
         Sid    = "ECRGetAuthToken"
@@ -885,6 +884,607 @@ resource "aws_iam_role_policy" "github_actions_tf_apply" {
         Effect   = "Allow"
         Action   = ["sts:GetCallerIdentity"]
         Resource = "*"
+      }
+    ]
+  })
+}
+
+# ─── TERRAFORM APPLY ROLE - Multiple managed policies (avoids 6KB/10KB limits) ───
+# Split permissions across logical policy groups to stay under IAM policy size limits
+
+# Policy 1: Network (VPC, Subnets, IGW, Routes, SG, VPC Endpoints, ELB)
+resource "aws_iam_policy" "github_actions_tf_apply_network" {
+  name        = "finguard-dev-github-actions-tf-apply-network"
+  description = "Network permissions for Terraform apply (VPC, ELB)"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # VPC Create
+      {
+        Sid    = "VPCCreate"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateVpc",
+          "ec2:CreateSubnet",
+          "ec2:CreateInternetGateway",
+          "ec2:CreateRouteTable",
+          "ec2:CreateRoute",
+          "ec2:CreateSecurityGroup",
+          "ec2:CreateVpcEndpoint",
+          "ec2:CreateTags"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      # VPC Create Fallback
+      {
+        Sid    = "VPCCreateFallback"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateSubnet",
+          "ec2:CreateRouteTable",
+          "ec2:CreateSecurityGroup",
+          "ec2:CreateRoute",
+          "ec2:CreateVpcEndpoint"
+        ]
+        Resource = "*"
+      },
+      # VPC Manage
+      {
+        Sid    = "VPCManage"
+        Effect = "Allow"
+        Action = [
+          "ec2:DeleteVpc",
+          "ec2:DeleteSubnet",
+          "ec2:DeleteInternetGateway",
+          "ec2:DeleteRouteTable",
+          "ec2:DeleteRoute",
+          "ec2:DeleteSecurityGroup",
+          "ec2:DeleteVpcEndpoints",
+          "ec2:ModifyVpcAttribute",
+          "ec2:ModifySubnetAttribute",
+          "ec2:AttachInternetGateway",
+          "ec2:DetachInternetGateway",
+          "ec2:ReplaceRoute",
+          "ec2:AssociateRouteTable",
+          "ec2:DisassociateRouteTable",
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupEgress",
+          "ec2:ModifyVpcEndpoint"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      # VPC Describe
+      {
+        Sid      = "VPCDescribe"
+        Effect   = "Allow"
+        Action   = ["ec2:Describe*"]
+        Resource = "*"
+      },
+      # ELB Create
+      {
+        Sid    = "ELBCreate"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:CreateLoadBalancer",
+          "elasticloadbalancing:CreateListener",
+          "elasticloadbalancing:CreateTargetGroup",
+          "elasticloadbalancing:AddTags"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      # ELB Manage
+      {
+        Sid    = "ELBManage"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:DeleteLoadBalancer",
+          "elasticloadbalancing:DeleteListener",
+          "elasticloadbalancing:DeleteTargetGroup",
+          "elasticloadbalancing:ModifyLoadBalancerAttributes",
+          "elasticloadbalancing:ModifyListener",
+          "elasticloadbalancing:ModifyTargetGroup",
+          "elasticloadbalancing:RegisterTargets",
+          "elasticloadbalancing:DeregisterTargets",
+          "elasticloadbalancing:Set*",
+          "elasticloadbalancing:AddTags",
+          "elasticloadbalancing:RemoveTags"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      # ELB Describe
+      {
+        Sid      = "ELBDescribe"
+        Effect   = "Allow"
+        Action   = ["elasticloadbalancing:Describe*"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Policy 2: EKS (Cluster, Node Group, Addons, Access Entries)
+resource "aws_iam_policy" "github_actions_tf_apply_eks" {
+  name        = "finguard-dev-github-actions-tf-apply-eks"
+  description = "EKS permissions for Terraform apply"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # EKS Create
+      {
+        Sid    = "EKSCreate"
+        Effect = "Allow"
+        Action = [
+          "eks:CreateCluster",
+          "eks:CreateNodegroup",
+          "eks:CreateAddon",
+          "eks:TagResource"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      # EKS Manage
+      {
+        Sid    = "EKSManage"
+        Effect = "Allow"
+        Action = [
+          "eks:DeleteCluster",
+          "eks:DeleteNodegroup",
+          "eks:DeleteAddon",
+          "eks:UpdateClusterConfig",
+          "eks:UpdateClusterVersion",
+          "eks:UpdateNodegroupConfig",
+          "eks:UpdateNodegroupVersion",
+          "eks:UpdateAddon",
+          "eks:TagResource",
+          "eks:UntagResource"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
+      },
+      # EKS Access Entry - cluster ops
+      {
+        Sid    = "EKSAccessEntryClusterManage"
+        Effect = "Allow"
+        Action = [
+          "eks:CreateAccessEntry",
+          "eks:ListAccessEntries"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      # EKS Access Entry - entry ops
+      {
+        Sid    = "EKSAccessEntryManage"
+        Effect = "Allow"
+        Action = [
+          "eks:DeleteAccessEntry",
+          "eks:DescribeAccessEntry",
+          "eks:AssociateAccessPolicy",
+          "eks:DisassociateAccessPolicy",
+          "eks:ListAssociatedAccessPolicies"
+        ]
+        Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:access-entry/finguard-dev/*"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      # EKS Access Policies List
+      {
+        Sid      = "EKSAccessPoliciesList"
+        Effect   = "Allow"
+        Action   = ["eks:ListAccessPolicies"]
+        Resource = "*"
+      },
+      # EKS Describe/List
+      {
+        Sid      = "EKSDescribe"
+        Effect   = "Allow"
+        Action   = ["eks:Describe*", "eks:List*"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Policy 3: IAM (Roles, Policies, PassRole)
+resource "aws_iam_policy" "github_actions_tf_apply_iam" {
+  name        = "finguard-dev-github-actions-tf-apply-iam"
+  description = "IAM permissions for Terraform apply"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # IAM Create
+      {
+        Sid    = "IAMCreate"
+        Effect = "Allow"
+        Action = [
+          "iam:CreateRole",
+          "iam:CreatePolicy",
+          "iam:TagRole",
+          "iam:TagPolicy"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
+        ]
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      # IAM Manage
+      {
+        Sid    = "IAMManage"
+        Effect = "Allow"
+        Action = [
+          "iam:DeleteRole",
+          "iam:DeletePolicy",
+          "iam:PutRolePolicy",
+          "iam:DeleteRolePolicy",
+          "iam:AttachRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:TagRole",
+          "iam:UntagRole"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/finguard-dev-*"
+        ]
+      },
+      # IAM Describe
+      {
+        Sid    = "IAMDescribe"
+        Effect = "Allow"
+        Action = [
+          "iam:GetRole",
+          "iam:ListRoles",
+          "iam:GetRolePolicy",
+          "iam:ListRolePolicies",
+          "iam:GetPolicy",
+          "iam:ListPolicies",
+          "iam:SimulatePrincipalPolicy",
+          "iam:ListAttachedRolePolicies"
+        ]
+        Resource = "*"
+      },
+      # IAM PassRole
+      {
+        Sid      = "IAMPassRole"
+        Effect   = "Allow"
+        Action   = ["iam:PassRole"]
+        Resource = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*"]
+      }
+    ]
+  })
+}
+
+# Policy 4: ECR (Repositories, Images)
+resource "aws_iam_policy" "github_actions_tf_apply_ecr" {
+  name        = "finguard-dev-github-actions-tf-apply-ecr"
+  description = "ECR permissions for Terraform apply"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # ECR Get Auth Token
+      {
+        Sid      = "ECRGetAuthToken"
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken"]
+        Resource = "*"
+      },
+      # ECR Repo Create
+      {
+        Sid      = "ECRRepoCreate"
+        Effect   = "Allow"
+        Action   = ["ecr:CreateRepository", "ecr:TagResource"]
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      # ECR Repo Manage
+      {
+        Sid    = "ECRRepoManage"
+        Effect = "Allow"
+        Action = [
+          "ecr:DeleteRepository",
+          "ecr:PutLifecyclePolicy",
+          "ecr:DeleteLifecyclePolicy",
+          "ecr:TagResource",
+          "ecr:UntagResource",
+          "ecr:SetRepositoryPolicy",
+          "ecr:DeleteRepositoryPolicy"
+        ]
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      # ECR Image Ops
+      {
+        Sid    = "ECRImageOperations"
+        Effect = "Allow"
+        Action = [
+          "ecr:PutImage",
+          "ecr:InitiateLayerUpload",
+          "ecr:UploadLayerPart",
+          "ecr:CompleteLayerUpload",
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:DescribeImages",
+          "ecr:DescribeRepositories",
+          "ecr:ListImages",
+          "ecr:ListTagsForResource"
+        ]
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+      },
+      # Specific app repo perms
+      {
+        Sid      = "ECRDescribeAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:DescribeRepositories"]
+        Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
+      },
+      {
+        Sid      = "ECRListTagsAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:ListTagsForResource"]
+        Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
+      },
+      {
+        Sid      = "ECRGetPolicyAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy"]
+        Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
+      }
+    ]
+  })
+}
+
+# Policy 5: State Storage (S3, Route53, KMS, SSM, CloudWatch Logs, STS)
+resource "aws_iam_policy" "github_actions_tf_apply_state" {
+  name        = "finguard-dev-github-actions-tf-apply-state"
+  description = "State/storage permissions for Terraform apply"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # S3 State Bucket
+      {
+        Sid    = "S3StateBucketManage"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject",
+          "s3:ListBucket",
+          "s3:GetBucketVersioning",
+          "s3:PutBucketVersioning",
+          "s3:GetBucketServerSideEncryptionConfiguration",
+          "s3:PutBucketServerSideEncryptionConfiguration",
+          "s3:GetBucketPublicAccessBlock",
+          "s3:PutBucketPublicAccessBlock",
+          "s3:GetLifecycleConfiguration",
+          "s3:PutLifecycleConfiguration"
+        ]
+        Resource = [
+          "arn:aws:s3:::${local.state_bucket}",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}*",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}*"
+        ]
+      },
+      # S3 Lock Files
+      {
+        Sid    = "S3LockFileManage"
+        Effect = "Allow"
+        Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = [
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage1}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_stage2}.tflock",
+          "arn:aws:s3:::${local.state_bucket}/${local.state_key_bootstrap}.tflock"
+        ]
+      },
+      # Route53
+      {
+        Sid      = "Route53Create"
+        Effect   = "Allow"
+        Action   = ["route53:CreateHostedZone", "route53:AssociateVPCWithHostedZone"]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      {
+        Sid    = "Route53Manage"
+        Effect = "Allow"
+        Action = [
+          "route53:DeleteHostedZone",
+          "route53:ChangeResourceRecordSets",
+          "route53:DisassociateVPCFromHostedZone",
+          "route53:ChangeTagsForResource"
+        ]
+        Resource = "arn:aws:route53:::hostedzone/*"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      {
+        Sid    = "Route53Describe"
+        Effect = "Allow"
+        Action = [
+          "route53:ListResourceRecordSets",
+          "route53:GetHostedZone",
+          "route53:ListHostedZonesByName",
+          "route53:GetChange"
+        ]
+        Resource = "*"
+      },
+      # KMS
+      {
+        Sid    = "KMSCreate"
+        Effect = "Allow"
+        Action = [
+          "kms:CreateKey",
+          "kms:TagResource",
+          "kms:PutKeyPolicy",
+          "kms:CreateAlias",
+          "kms:CreateGrant"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      {
+        Sid      = "KMSCreateFallback"
+        Effect   = "Allow"
+        Action   = ["kms:CreateAlias", "kms:DeleteAlias", "kms:CreateGrant", "kms:PutKeyPolicy"]
+        Resource = "*"
+      },
+      {
+        Sid    = "KMSManage"
+        Effect = "Allow"
+        Action = [
+          "kms:DeleteKey",
+          "kms:ScheduleKeyDeletion",
+          "kms:EnableKeyRotation",
+          "kms:DisableKeyRotation",
+          "kms:CreateAlias",
+          "kms:DeleteAlias",
+          "kms:Encrypt",
+          "kms:Decrypt",
+          "kms:GenerateDataKey",
+          "kms:TagResource",
+          "kms:UntagResource",
+          "kms:PutKeyPolicy"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:ResourceTag/Project" = "finguard" }
+        }
+      },
+      {
+        Sid    = "KMSDescribe"
+        Effect = "Allow"
+        Action = [
+          "kms:DescribeKey",
+          "kms:ListKeys",
+          "kms:ListAliases",
+          "kms:GetKeyRotationStatus",
+          "kms:GetKeyPolicy",
+          "kms:ListResourceTags"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid      = "KMSListResourceTagsEKSKey"
+        Effect   = "Allow"
+        Action   = ["kms:ListResourceTags"]
+        Resource = "arn:aws:kms:eu-west-2:113462084471:key/0d3ba9de-4f69-4828-9941-94a4d467c2ed"
+      },
+      # SSM
+      {
+        Sid      = "SSMManage"
+        Effect   = "Allow"
+        Action   = ["ssm:PutParameter", "ssm:DeleteParameter", "ssm:DeleteParameters"]
+        Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
+      },
+      {
+        Sid      = "SSMDescribe"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
+      },
+      # CloudWatch Logs
+      {
+        Sid      = "CloudWatchLogsCreate"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogGroup"]
+        Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
+        Condition = {
+          StringEquals = { "aws:RequestTag/Project" = "finguard" }
+        }
+      },
+      {
+        Sid      = "CloudWatchLogsManage"
+        Effect   = "Allow"
+        Action   = ["logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:TagLogGroup"]
+        Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
+      },
+      {
+        Sid      = "CloudWatchLogsDescribe"
+        Effect   = "Allow"
+        Action   = ["logs:DescribeLogGroups"]
+        Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
+      },
+      # STS
+      {
+        Sid      = "STSAndIdentity"
+        Effect   = "Allow"
+        Action   = ["sts:GetCallerIdentity"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Attach all policies to tf-apply role
+resource "aws_iam_role_policy_attachment" "github_actions_tf_apply_network" {
+  role       = aws_iam_role.github_actions_tf_apply.name
+  policy_arn = aws_iam_policy.github_actions_tf_apply_network.arn
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_tf_apply_eks" {
+  role       = aws_iam_role.github_actions_tf_apply.name
+  policy_arn = aws_iam_policy.github_actions_tf_apply_eks.arn
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_tf_apply_iam" {
+  role       = aws_iam_role.github_actions_tf_apply.name
+  policy_arn = aws_iam_policy.github_actions_tf_apply_iam.arn
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_tf_apply_ecr" {
+  role       = aws_iam_role.github_actions_tf_apply.name
+  policy_arn = aws_iam_policy.github_actions_tf_apply_ecr.arn
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_tf_apply_state" {
+  role       = aws_iam_role.github_actions_tf_apply.name
+  policy_arn = aws_iam_policy.github_actions_tf_apply_state.arn
+}
+
+# ─── TERRAFORM APPLY ROLE - Inline policy for EKS OIDC provider ───
+resource "aws_iam_role_policy" "github_actions_tf_apply_eks_oidc" {
+  role = aws_iam_role.github_actions_tf_apply.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "CreateEKSOIDCProvider"
+        Effect = "Allow"
+        Action = [
+          "iam:CreateOpenIDConnectProvider",
+          "iam:TagOpenIDConnectProvider"
+        ]
+        Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/oidc.eks.eu-west-2.amazonaws.com/id/*"
       }
     ]
   })

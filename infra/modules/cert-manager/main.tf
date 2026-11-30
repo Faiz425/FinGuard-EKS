@@ -80,12 +80,16 @@ resource "helm_release" "cert_manager" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout         = 1200
-  wait_for_jobs   = true
+  # Increased timeout to 30 minutes for CRD installation and webhook readiness
+  # Context deadline exceeded errors often happen when webhooks take too long to become ready
+  timeout       = 1800
+  wait_for_jobs = true
+  # Preserve resources on failure for debugging
   cleanup_on_fail = false
   atomic          = false
   reuse_values    = true
   skip_crds       = false # CertManager requires CRDs
+  force_update    = false
 
   # Use pre-created ServiceAccount with IRSA
   set {
@@ -145,6 +149,16 @@ resource "helm_release" "cert_manager" {
   set {
     name  = "cainjector.image.tag"
     value = "v1.16.1"
+  }
+
+  # Webhook configuration - increase timeouts for webhook readiness
+  set {
+    name  = "webhook.timeoutSeconds"
+    value = "30"
+  }
+  set {
+    name  = "webhook.port"
+    value = "10250"
   }
 
   depends_on = [kubernetes_namespace.cert_manager, kubernetes_service_account.cert_manager]

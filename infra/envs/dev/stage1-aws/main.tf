@@ -53,9 +53,9 @@ module "eks" {
   security_group_eks_nodes_id   = module.vpc.security_group_eks_nodes_id
   node_capacity_type            = var.node_capacity_type
   node_instance_types           = ["t3.medium"]
-  node_min_size                 = 1
+  node_min_size                 = 0
   node_max_size                 = 2
-  node_desired_size             = 1
+  node_desired_size             = 0
   project_name                  = "finguard"
   environment                   = "dev"
   cluster_public_access_cidrs   = var.cluster_public_access_cidrs
