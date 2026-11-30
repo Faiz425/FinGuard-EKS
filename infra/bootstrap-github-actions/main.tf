@@ -377,9 +377,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         }
       },
       {
-        Sid    = "VPCDescribe"
-        Effect = "Allow"
-        Action = ["ec2:Describe*"]
+        Sid      = "VPCDescribe"
+        Effect   = "Allow"
+        Action   = ["ec2:Describe*"]
         Resource = "*"
       },
       {
@@ -422,9 +422,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         }
       },
       {
-        Sid    = "ELBDescribe"
-        Effect = "Allow"
-        Action = ["elasticloadbalancing:Describe*"]
+        Sid      = "ELBDescribe"
+        Effect   = "Allow"
+        Action   = ["elasticloadbalancing:Describe*"]
         Resource = "*"
       }
     ]
@@ -503,15 +503,15 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
         }
       },
       {
-        Sid    = "EKSAccessPoliciesList"
-        Effect = "Allow"
-        Action = ["eks:ListAccessPolicies"]
+        Sid      = "EKSAccessPoliciesList"
+        Effect   = "Allow"
+        Action   = ["eks:ListAccessPolicies"]
         Resource = "*"
       },
       {
-        Sid    = "EKSDescribe"
-        Effect = "Allow"
-        Action = ["eks:Describe*", "eks:List*"]
+        Sid      = "EKSDescribe"
+        Effect   = "Allow"
+        Action   = ["eks:Describe*", "eks:List*"]
         Resource = "*"
       }
     ]
@@ -578,9 +578,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
         Resource = "*"
       },
       {
-        Sid    = "IAMPassRole"
-        Effect = "Allow"
-        Action = ["iam:PassRole"]
+        Sid      = "IAMPassRole"
+        Effect   = "Allow"
+        Action   = ["iam:PassRole"]
         Resource = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*"]
       }
     ]
@@ -595,9 +595,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_ecr" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "ECRGetAuthToken"
-        Effect = "Allow"
-        Action = ["ecr:GetAuthorizationToken"]
+        Sid      = "ECRGetAuthToken"
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken"]
         Resource = "*"
       },
       {
@@ -652,21 +652,21 @@ resource "aws_iam_policy" "github_actions_tf_apply_ecr" {
         Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
       },
       {
-        Sid    = "ECRDescribeAppRepo"
-        Effect = "Allow"
-        Action = ["ecr:DescribeRepositories"]
+        Sid      = "ECRDescribeAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:DescribeRepositories"]
         Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
       },
       {
-        Sid    = "ECRListTagsAppRepo"
-        Effect = "Allow"
-        Action = ["ecr:ListTagsForResource"]
+        Sid      = "ECRListTagsAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:ListTagsForResource"]
         Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
       },
       {
-        Sid    = "ECRGetPolicyAppRepo"
-        Effect = "Allow"
-        Action = ["ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy"]
+        Sid      = "ECRGetPolicyAppRepo"
+        Effect   = "Allow"
+        Action   = ["ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy"]
         Resource = "arn:aws:ecr:eu-west-2:113462084471:repository/finguard-dev-app"
       }
     ]
@@ -825,9 +825,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Resource = "*"
       },
       {
-        Sid    = "KMSListResourceTagsEKSKey"
-        Effect = "Allow"
-        Action = ["kms:ListResourceTags"]
+        Sid      = "KMSListResourceTagsEKSKey"
+        Effect   = "Allow"
+        Action   = ["kms:ListResourceTags"]
         Resource = "arn:aws:kms:eu-west-2:113462084471:key/0d3ba9de-4f69-4828-9941-94a4d467c2ed"
       },
       {
@@ -851,9 +851,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
       },
       {
-        Sid    = "CloudWatchLogsCreate"
-        Effect = "Allow"
-        Action = ["logs:CreateLogGroup"]
+        Sid      = "CloudWatchLogsCreate"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogGroup"]
         Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
         Condition = {
           StringEquals = {
@@ -872,15 +872,15 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
       },
       {
-        Sid    = "CloudWatchLogsDescribe"
-        Effect = "Allow"
-        Action = ["logs:DescribeLogGroups"]
+        Sid      = "CloudWatchLogsDescribe"
+        Effect   = "Allow"
+        Action   = ["logs:DescribeLogGroups"]
         Resource = "arn:aws:logs:eu-west-2:${data.aws_caller_identity.current.account_id}:log-group:/aws/eks/finguard-dev*"
       },
       {
-        Sid    = "STSAndIdentity"
-        Effect = "Allow"
-        Action = ["sts:GetCallerIdentity"]
+        Sid      = "STSAndIdentity"
+        Effect   = "Allow"
+        Action   = ["sts:GetCallerIdentity"]
         Resource = "*"
       }
     ]
@@ -930,7 +930,7 @@ resource "aws_iam_role_policy" "github_actions_tf_apply_eks_oidc" {
       }
     ]
   })
-}# TERRAFORM DESTROY ROLE - Narrow permissions scoped to project resources only
+} # TERRAFORM DESTROY ROLE - Narrow permissions scoped to project resources only
 # =========================================================================
 resource "aws_iam_role" "github_actions_tf_destroy" {
   name               = "finguard-dev-github-actions-tf-destroy"
