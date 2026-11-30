@@ -33,28 +33,31 @@ spec:
           value: kube-state-metrics
         - name: prometheus.prometheusSpec.retention
           value: 15d
-        - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage
-          value: 10Gi
-        - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName
-          value: gp2
+        # Dev: use emptyDir instead of PVC to avoid gp2 provisioning delays
+        - name: prometheus.prometheusSpec.storageSpec.emptyDir
+          value: "{}"
+        - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate
+          value: "null"
         - name: prometheus.prometheusSpec.image.repository
           value: quay.io/prometheus/prometheus
         - name: prometheus.prometheusSpec.image.tag
           value: v2.53.2
+        - name: prometheus.prometheusSpec.image.pullPolicy
+          value: IfNotPresent
         - name: grafana.image.repository
           value: docker.io/grafana/grafana
         - name: grafana.image.tag
           value: "10.4.1"
+        - name: grafana.image.pullPolicy
+          value: IfNotPresent
         - name: grafana.persistence.enabled
-          value: "true"
-        - name: grafana.persistence.size
-          value: 5Gi
-        - name: grafana.persistence.storageClassName
-          value: gp2
+          value: "false"
         - name: prometheusOperator.image.repository
           value: quay.io/prometheus-operator/prometheus-operator
         - name: prometheusOperator.image.tag
           value: v0.74.0
+        - name: prometheusOperator.image.pullPolicy
+          value: IfNotPresent
         - name: prometheusOperator.admissionWebhooks.enabled
           value: "false"
         - name: alertmanager.enabled
@@ -77,10 +80,20 @@ spec:
           value: quay.io/prometheus/node-exporter
         - name: nodeExporter.image.tag
           value: v1.8.1
+        - name: nodeExporter.image.pullPolicy
+          value: IfNotPresent
+        - name: nodeExporter.tolerations[0].key
+          value: node-role.kubernetes.io/control-plane
+        - name: nodeExporter.tolerations[0].operator
+          value: Exists
+        - name: nodeExporter.tolerations[0].effect
+          value: NoSchedule
         - name: kubeStateMetrics.image.repository
           value: docker.io/kube-state-metrics/kube-state-metrics
         - name: kubeStateMetrics.image.tag
           value: v2.10.1
+        - name: kubeStateMetrics.image.pullPolicy
+          value: IfNotPresent
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

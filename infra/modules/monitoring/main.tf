@@ -333,6 +333,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "prometheusOperator.image.tag"
     value = "v0.74.0"
   }
+  set {
+    name  = "prometheusOperator.image.pullPolicy"
+    value = "IfNotPresent"
+  }
 
   # AlertManager (optional, disabled for dev to save resources)
   set {
@@ -370,6 +374,23 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "nodeExporter.image.tag"
     value = "v1.8.1"
   }
+  set {
+    name  = "nodeExporter.image.pullPolicy"
+    value = "IfNotPresent"
+  }
+  # Dev: tolerate scheduling on control-plane nodes if needed
+  set {
+    name  = "nodeExporter.tolerations[0].key"
+    value = "node-role.kubernetes.io/control-plane"
+  }
+  set {
+    name  = "nodeExporter.tolerations[0].operator"
+    value = "Exists"
+  }
+  set {
+    name  = "nodeExporter.tolerations[0].effect"
+    value = "NoSchedule"
+  }
 
   # Kube State Metrics configuration
   set {
@@ -400,6 +421,10 @@ resource "helm_release" "kube_prometheus_stack" {
   set {
     name  = "kubeStateMetrics.image.tag"
     value = "v2.10.1"
+  }
+  set {
+    name  = "kubeStateMetrics.image.pullPolicy"
+    value = "IfNotPresent"
   }
 
   # Prometheus Adapter (for HPA custom metrics)
