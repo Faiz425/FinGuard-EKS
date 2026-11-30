@@ -220,6 +220,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "prometheus.prometheusSpec.image.tag"
     value = "v2.53.2"
   }
+  set {
+    name  = "prometheus.prometheusSpec.image.pullPolicy"
+    value = "IfNotPresent"
+  }
 
   # Disable control-plane components that create ServiceMonitors requiring prometheus.serviceAccount.create=true
   set {
@@ -272,6 +276,10 @@ resource "helm_release" "kube_prometheus_stack" {
   set {
     name  = "grafana.adminPassword"
     value = var.grafana_admin_password
+  }
+  set {
+    name  = "grafana.image.pullPolicy"
+    value = "IfNotPresent"
   }
   set {
     name  = "grafana.sidecar.dashboards.enabled"
