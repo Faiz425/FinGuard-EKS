@@ -5,8 +5,8 @@ locals {
     ManagedBy   = "terraform"
   }
 
-  # OIDC provider ARN from issuer URL
-  oidc_provider_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${replace(var.cluster_oidc_issuer_url, "https://", "")}"
+  # OIDC provider ARN from managed resource
+  oidc_provider_arn = aws_iam_openid_connect_provider.eks.arn
 
   # Service account namespaces and names
   service_accounts = {
@@ -32,6 +32,17 @@ locals {
 }
 
 data "aws_caller_identity" "current" {}
+
+# ─── EKS OIDC Provider (managed by this module) ───
+# Creates/manages the IAM OIDC provider for the EKS cluster's issuer URL.
+# This ensures the provider exists before IRSA roles reference it.
+# The old provider (558017B9E2330CE91EF0A15E559CBA6C) is left untouched.
+resource "aws_iam_openid_connect_provider" "eks" {
+  url             = var.cluster_oidc_issuer_url
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["9e99a48a9960b14926bb7f3b02e22da2b0ab7280"] # Amazon EKS OIDC thumbprint (AWS managed)
+  tags            = local.common_tags
+}
 
 # ─── GitHub Actions Roles (read-only, managed by bootstrap) ───
 data "aws_iam_role" "github_actions_tf_plan" {
@@ -69,6 +80,12 @@ data "aws_iam_policy_document" "irsa_trust" {
       test     = "StringEquals"
       variable = "${replace(var.cluster_oidc_issuer_url, "https://", "")}:sub"
       values   = ["system:serviceaccount:${each.value.namespace}:${each.value.name}"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${replace(var.cluster_oidc_issuer_url, "https://", "")}:aud"
+      values   = ["sts.amazonaws.com"]
     }
   }
 }
