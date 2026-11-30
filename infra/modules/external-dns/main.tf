@@ -80,7 +80,7 @@ resource "helm_release" "external_dns" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout         = 300
+  timeout         = 600
   wait_for_jobs   = true
   cleanup_on_fail = true
   atomic          = true

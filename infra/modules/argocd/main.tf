@@ -107,16 +107,16 @@ resource "helm_release" "argocd" {
   set {
     name  = "configs.rbac.policy.csv"
     value = <<-EOT
-	p, role:admin, applications, *, *, *, allow
-	p, role:admin, clusters, *, *, *, allow
-	p, role:admin, repositories, *, *, *, allow
-	p, role:admin, projects, *, *, *, allow
-	p, role:admin, gpgkeys, *, *, *, allow
-	p, role:readonly, applications, get, *, *, allow
-	p, role:readonly, clusters, get, *, *, allow
-	p, role:readonly, repositories, get, *, *, allow
-	p, role:readonly, projects, get, *, *, allow
-	EOT
+p, role:admin, applications, *, *, *, allow
+p, role:admin, clusters, *, *, *, allow
+p, role:admin, repositories, *, *, *, allow
+p, role:admin, projects, *, *, *, allow
+p, role:admin, gpgkeys, *, *, *, allow
+p, role:readonly, applications, get, *, *, allow
+p, role:readonly, clusters, get, *, *, allow
+p, role:readonly, repositories, get, *, *, allow
+p, role:readonly, projects, get, *, *, allow
+EOT
   }
 
   # Resource limits for dev

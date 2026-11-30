@@ -90,8 +90,8 @@ resource "helm_release" "kube_prometheus_stack" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  # Wait for resources to be ready
-  timeout         = 600
+  # Wait for resources to be ready (increased for CRD installation + full stack deployment)
+  timeout         = 900
   wait_for_jobs   = true
   cleanup_on_fail = true
   atomic          = true
