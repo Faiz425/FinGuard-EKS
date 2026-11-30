@@ -46,7 +46,7 @@ on:
         type: string
 
 concurrency:
-  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 permissions:
@@ -396,7 +396,7 @@ jobs:
     name: Terraform Destroy (Stage 2 - K8s)
     runs-on: self-hosted
     timeout-minutes: 30
-    needs: [tf-format-validate]
+    needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
     environment: ${{ inputs.environment || 'dev' }}
     permissions:
@@ -469,11 +469,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "Deleting all images from ECR repositories matching finguard-dev-*..."
+          echo "Deleting all images from ECR repositories matching finguard-${TF_ENV}-*..."
 
           # List all repositories with the project prefix
           REPOS=$(aws ecr describe-repositories \
-            --repository-name-prefix "finguard-dev-" \
+            --repository-name-prefix "finguard-${TF_ENV}-" \
             --query 'repositories[].repositoryName' \
             --output text)
 
@@ -580,7 +580,7 @@ jobs:
       - name: Upload Plan Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: terraform-plan-stage2-${{ env.TF_ENV }}
+          name: terraform-plan-stage2-${{ env.TF_ENV }}-${{ github.run_id }}
           path: ${{ env.STAGE2_DIR }}/tfplan
           retention-days: 7
 

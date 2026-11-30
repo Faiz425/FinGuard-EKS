@@ -35,6 +35,10 @@ permissions:
   attestations: write
   security-events: write  # For SARIF upload
 
+concurrency:
+  group: pipeline2-${{ inputs.environment || 'dev' }}-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
 env:
   AWS_REGION: eu-west-2
   ECR_REGISTRY: 113462084471.dkr.ecr.eu-west-2.amazonaws.com
@@ -89,9 +93,9 @@ jobs:
             --output sarif --output-file checkov-k8s-results.sarif \
             --skip-download
 
-      - name: Install Trivy (official action - no apt-key needed)
+      - name: Install Trivy (official action - pinned version)
         id: install-trivy
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -175,7 +179,7 @@ jobs:
 
       - name: Build and push Docker image
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v6  # renovate: datasource=github-releases depName=docker/build-push-action
         with:
           context: ./app
           push: true
@@ -226,7 +230,7 @@ jobs:
           retention-days: 7
 
       - name: Sign image (cosign keyless)
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@v3.7.0
         with:
           cosign-release: 'v2.2.4'
 
@@ -277,7 +281,7 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "chore: update FinGuard image to ${{ steps.tag.outputs.IMAGE_TAG }} [skip ci]"
-            git push origin main
+            git push --force-with-lease origin main
           fi
 
   # =========================================================================
@@ -303,7 +307,7 @@ jobs:
           audience: sts.amazonaws.com
 
       - name: Install kubectl
-        uses: azure/setup-kubectl@v4
+        uses: azure/setup-kubectl@v4  # renovate: datasource=github-releases depName=azure/setup-kubectl
         with:
           version: 'v1.32.0'  # Match EKS 1.32 cluster version
           install-only: true
