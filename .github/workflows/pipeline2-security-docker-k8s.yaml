@@ -93,28 +93,14 @@ jobs:
             --output sarif --output-file checkov-k8s-results.sarif \
             --skip-download
 
-      - name: Install Trivy (official action - pinned version)
+      - name: Install Trivy (pinned)
         id: install-trivy
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'table'
-          exit-code: '1'
-          severity: 'HIGH,CRITICAL'
-          ignore-unfixed: true
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
 
-      - name: Run Trivy Filesystem Scan (fallback if action fails)
+      - name: Run Trivy Filesystem Scan
         id: trivy_fs
-        if: failure() || steps.install-trivy.outcome != 'success'
         run: |
-          # Modern installation without apt-key (Ubuntu 22.04+ has trivy in universe)
-          sudo apt-get update && sudo apt-get install -y trivy || {
-            # Fallback: download binary directly
-            VERSION=$(curl -s https://api.github.com/repos/aquasecurity/trivy/releases/latest | grep tag_name | cut -d '"' -f 4)
-            wget -q "https://github.com/aquasecurity/trivy/releases/download/${VERSION}/trivy_${VERSION#v}_Linux-64bit.tar.gz" -O - | tar -xz -C /usr/local/bin trivy
-          }
-          trivy fs --exit-code 1 --severity HIGH,CRITICAL --no-progress .
+          trivy fs --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress .
 
       - name: Upload Checkov SARIF (Terraform)
         if: always() && hashFiles('checkov-results.sarif') != ''
@@ -310,7 +296,6 @@ jobs:
         uses: azure/setup-kubectl@v4  # renovate: datasource=github-releases depName=azure/setup-kubectl
         with:
           version: 'v1.32.0'  # Match EKS 1.32 cluster version
-          install-only: true
 
       - name: Update kubeconfig
         run: |
