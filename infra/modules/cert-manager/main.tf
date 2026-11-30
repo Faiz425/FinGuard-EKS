@@ -156,10 +156,6 @@ resource "helm_release" "cert_manager" {
     name  = "webhook.timeoutSeconds"
     value = "30"
   }
-  set {
-    name  = "webhook.port"
-    value = "10250"
-  }
 
   depends_on = [kubernetes_namespace.cert_manager, kubernetes_service_account.cert_manager]
 }
