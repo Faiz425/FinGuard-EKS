@@ -11,6 +11,10 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 2.10"
     }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.9"
+    }
   }
 }
 
@@ -220,6 +224,16 @@ resource "helm_release" "argocd" {
   depends_on = [kubernetes_namespace.argocd]
 }
 
+# ─── Wait for ArgoCD CRDs to be registered ───
+# The Helm release installs AppProject and Application CRDs.
+# Terraform's Kubernetes provider validates manifests during plan by querying the API server.
+# This sleep ensures CRDs are registered before kubernetes_manifest resources are planned/applied.
+resource "time_sleep" "wait_for_argocd_crds" {
+  depends_on = [helm_release.argocd]
+
+  create_duration = "30s"
+}
+
 # ─── ArgoCD Project ───
 resource "kubernetes_manifest" "argocd_project" {
   manifest = {
@@ -254,7 +268,7 @@ resource "kubernetes_manifest" "argocd_project" {
       ]
     }
   }
-  depends_on = [helm_release.argocd]
+  depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
 }
 
 # ─── ArgoCD Application for FinGuard ───

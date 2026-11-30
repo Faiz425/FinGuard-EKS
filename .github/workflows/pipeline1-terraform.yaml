@@ -39,6 +39,7 @@ on:
           - plan
           - apply
           - destroy
+          - bootstrap
       cluster_public_access_cidrs:
         description: 'CIDR blocks for EKS public API access as JSON array (e.g., ["203.0.113.42/32"]). REQUIRED for stage1-aws plan/apply - no default to prevent unrestricted access.'
         required: true
@@ -570,6 +571,68 @@ jobs:
           name: terraform-plan-stage2-${{ env.TF_ENV }}
           path: ${{ env.STAGE2_DIR }}/tfplan
           retention-days: 7
+
+  tf-bootstrap-stage2:
+    name: Terraform Bootstrap (Stage 2 - K8s Helm Releases)
+    runs-on: self-hosted
+    timeout-minutes: 30
+    needs: [tf-format-validate, tf-security-scan]
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'bootstrap'
+    environment: ${{ inputs.environment || 'dev' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
+          aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Generate tfvars from Stage 1 Remote State
+        env:
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+
+      - name: Terraform Init (stage2-k8s)
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform init
+
+      - name: Terraform Apply (stage2-k8s) - Bootstrap Helm Releases Only
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: |
+          terraform apply -lock-timeout=5m -auto-approve \
+            -target=module.argocd.helm_release.argocd \
+            -target=module.cert_manager.helm_release.cert_manager \
+            -target=module.external_dns.helm_release.external_dns \
+            -target=module.nginx_ingress_controller.helm_release.nginx_ingress \
+            -target=module.monitoring.helm_release.kube_prometheus_stack \
+            -target=module.argocd.kubernetes_namespace.argocd \
+            -target=module.cert_manager.kubernetes_namespace.cert_manager \
+            -target=module.external_dns.kubernetes_namespace.external_dns \
+            -target=module.nginx_ingress_controller.kubernetes_namespace.ingress_nginx \
+            -target=module.monitoring.kubernetes_namespace.monitoring \
+            -target=module.cert_manager.kubernetes_service_account.cert_manager \
+            -target=module.external_dns.kubernetes_service_account.external_dns \
+            -target=module.monitoring.kubernetes_service_account.prometheus \
+            -target=module.monitoring.kubernetes_service_account.grafana \
+            -target=module.monitoring.kubernetes_service_account.node_exporter \
+            -target=module.monitoring.kubernetes_service_account.kube_state_metrics \
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+
+      - name: Verify Bootstrap
+        working-directory: ${{ env.STAGE2_DIR }}
+        run: terraform output
 
   tf-apply-stage2:
     name: Terraform Apply (Stage 2 - K8s)

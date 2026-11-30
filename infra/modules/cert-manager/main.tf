@@ -11,6 +11,10 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 2.10"
     }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.9"
+    }
   }
 }
 
@@ -146,6 +150,16 @@ resource "helm_release" "cert_manager" {
   depends_on = [kubernetes_namespace.cert_manager, kubernetes_service_account.cert_manager]
 }
 
+# ─── Wait for CertManager CRDs to be registered ───
+# The Helm release installs ClusterIssuer, Certificate, and other CRDs.
+# Terraform's Kubernetes provider validates manifests during plan by querying the API server.
+# This sleep ensures CRDs are registered before kubernetes_manifest resources are planned/applied.
+resource "time_sleep" "wait_for_cert_manager_crds" {
+  depends_on = [helm_release.cert_manager]
+
+  create_duration = "30s"
+}
+
 # ─── Self-Signed ClusterIssuer (for dev without public domain) ───
 resource "kubernetes_manifest" "selfsigned_clusterissuer" {
   manifest = {
@@ -158,7 +172,7 @@ resource "kubernetes_manifest" "selfsigned_clusterissuer" {
       selfSigned = {}
     }
   }
-  depends_on = [helm_release.cert_manager]
+  depends_on = [helm_release.cert_manager, time_sleep.wait_for_cert_manager_crds]
 }
 
 # ─── CA ClusterIssuer (for dev - creates CA cert in cluster) ───
@@ -175,7 +189,7 @@ resource "kubernetes_manifest" "ca_clusterissuer" {
       }
     }
   }
-  depends_on = [helm_release.cert_manager]
+  depends_on = [helm_release.cert_manager, time_sleep.wait_for_cert_manager_crds]
 }
 
 # ─── CA Certificate Secret ───
@@ -195,5 +209,5 @@ resource "kubernetes_manifest" "ca_secret" {
       "tls.key" = ""
     }
   }
-  depends_on = [helm_release.cert_manager]
+  depends_on = [helm_release.cert_manager, time_sleep.wait_for_cert_manager_crds]
 }
