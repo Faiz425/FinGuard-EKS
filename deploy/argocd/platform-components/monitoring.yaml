@@ -36,13 +36,13 @@ spec:
         - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage
           value: 10Gi
         - name: prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName
-          value: gp3
+          value: gp2
         - name: prometheus.prometheusSpec.image.repository
-          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus/prometheus
+          value: quay.io/prometheus/prometheus
         - name: prometheus.prometheusSpec.image.tag
           value: v2.53.2
         - name: grafana.image.repository
-          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/grafana/grafana
+          value: docker.io/grafana/grafana
         - name: grafana.image.tag
           value: "10.4.1"
         - name: grafana.persistence.enabled
@@ -50,9 +50,9 @@ spec:
         - name: grafana.persistence.size
           value: 5Gi
         - name: grafana.persistence.storageClassName
-          value: gp3
+          value: gp2
         - name: prometheusOperator.image.repository
-          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus-operator/prometheus-operator
+          value: quay.io/prometheus-operator/prometheus-operator
         - name: prometheusOperator.image.tag
           value: v0.74.0
         - name: prometheusOperator.admissionWebhooks.enabled
@@ -74,11 +74,11 @@ spec:
         - name: coreDns.enabled
           value: "false"
         - name: nodeExporter.image.repository
-          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus/node-exporter
+          value: quay.io/prometheus/node-exporter
         - name: nodeExporter.image.tag
           value: v1.8.1
         - name: kubeStateMetrics.image.repository
-          value: 602401143452.dkr.ecr.eu-west-2.amazonaws.com/kube-state-metrics/kube-state-metrics
+          value: docker.io/kube-state-metrics/kube-state-metrics
         - name: kubeStateMetrics.image.tag
           value: v2.10.1
   destination:

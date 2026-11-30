@@ -613,10 +613,13 @@ jobs:
         run: |
           terraform apply -lock-timeout=5m -auto-approve \
             -target=module.argocd.helm_release.argocd \
+            -target=module.argocd.time_sleep.wait_for_argocd_crds \
             -target=module.cert_manager.helm_release.cert_manager \
+            -target=module.cert_manager.time_sleep.wait_for_cert_manager_crds \
             -target=module.external_dns.helm_release.external_dns \
             -target=module.nginx_ingress_controller.helm_release.nginx_ingress \
             -target=module.monitoring.helm_release.kube_prometheus_stack \
+            -target=module.monitoring.time_sleep.wait_for_monitoring_crds \
             -target=module.argocd.kubernetes_namespace.argocd \
             -target=module.cert_manager.kubernetes_namespace.cert_manager \
             -target=module.external_dns.kubernetes_namespace.external_dns \

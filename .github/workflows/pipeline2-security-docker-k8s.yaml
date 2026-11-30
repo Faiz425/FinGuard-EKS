@@ -288,7 +288,7 @@ jobs:
   post-deploy:
     name: Post-Deploy Verification
     runs-on: self-hosted
-    timeout-minutes: 10
+    timeout-minutes: 15
     needs: [gitops-update, docker-build-push]
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     permissions:
@@ -302,29 +302,59 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'v1.29.0'  # Match EKS 1.29 cluster version
+          install-only: true
+
       - name: Update kubeconfig
         run: |
           aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
 
-      - name: Wait for ArgoCD sync
+      - name: Verify cluster connectivity
         run: |
-          # Wait for ArgoCD to sync the application
-          echo "Waiting for ArgoCD application sync..."
+          echo "Verifying Kubernetes cluster connectivity..."
+          if ! kubectl cluster-info --request-timeout=10s; then
+            echo "::error::Failed to connect to EKS cluster. Check AWS credentials and cluster endpoint."
+            exit 1
+          fi
+          echo "✅ Cluster connectivity verified"
 
-          # First, check if the application exists
-          echo "Checking if ArgoCD application 'finguard' exists in namespace 'argocd'..."
+      - name: Check ArgoCD CRDs exist
+        id: check_argocd_crds
+        run: |
+          echo "Checking if ArgoCD CRDs (Application, AppProject) are installed..."
+          if kubectl get crd applications.argoproj.io >/dev/null 2>&1 && kubectl get crd appprojects.argoproj.io >/dev/null 2>&1; then
+            echo "✅ ArgoCD CRDs are installed"
+            echo "crds_exist=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "❌ ArgoCD CRDs are NOT installed. ArgoCD Helm release may not be deployed or CRDs not ready."
+            echo "crds_exist=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check ArgoCD Application exists
+        id: check_argocd_app
+        if: steps.check_argocd_crds.outputs.crds_exist == 'true'
+        run: |
+          echo "Checking if ArgoCD Application 'finguard' exists in namespace 'argocd'..."
           if kubectl get application finguard -n argocd >/dev/null 2>&1; then
             echo "✅ Application 'finguard' EXISTS in namespace 'argocd'"
+            echo "app_exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "❌ Application 'finguard' does NOT exist in namespace 'argocd'"
             echo "Listing all ArgoCD applications in argocd namespace:"
             kubectl get applications -n argocd 2>&1 || true
-            exit 1
+            echo "app_exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Wait for ArgoCD sync
+        if: steps.check_argocd_crds.outputs.crds_exist == 'true' && steps.check_argocd_app.outputs.app_exists == 'true'
+        run: |
+          echo "Waiting for ArgoCD application sync..."
           for i in {1..30}; do
-            STATUS=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}')
-            HEALTH=$(kubectl get application finguard -n argocd -o jsonpath='{.status.health.status}')
+            STATUS=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
+            HEALTH=$(kubectl get application finguard -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
             echo "Sync: $STATUS, Health: $HEALTH"
             if [[ "$STATUS" == "Synced" && "$HEALTH" == "Healthy" ]]; then
               echo "✅ ArgoCD sync successful!"
@@ -332,8 +362,33 @@ jobs:
             fi
             sleep 10
           done
-          echo "ArgoCD sync timeout"
+          echo "❌ ArgoCD sync timeout after 5 minutes"
           kubectl get application finguard -n argocd -o yaml
+          exit 1
+
+      - name: Fail with clear message - ArgoCD CRDs not installed
+        if: steps.check_argocd_crds.outputs.crds_exist == 'false'
+        run: |
+          echo "::error::ArgoCD CRDs (Application, AppProject) are not installed in the cluster."
+          echo "This means the ArgoCD Helm release (with installCRDs=true) has not been deployed yet,"
+          echo "or the CRDs have not been registered in the Kubernetes API server."
+          echo ""
+          echo "Required fix: Run Pipeline 1 with stage=stage2-k8s and action=bootstrap"
+          echo "to install ArgoCD and its CRDs before running Pipeline 2 post-deploy verification."
+          exit 1
+
+      - name: Fail with clear message - ArgoCD Application not found
+        if: steps.check_argocd_crds.outputs.crds_exist == 'true' && steps.check_argocd_app.outputs.app_exists == 'false'
+        run: |
+          echo "::error::ArgoCD Application 'finguard' not found in namespace 'argocd'."
+          echo "ArgoCD CRDs are installed, but the Application resource does not exist."
+          echo ""
+          echo "This Application should be created by either:"
+          echo "  1. Terraform (infra/modules/argocd/main.tf - kubernetes_manifest.argocd_application_finguard)"
+          echo "  2. ArgoCD syncing from GitOps source (deploy/argocd/applications/finguard.yaml)"
+          echo ""
+          echo "Required fix: Ensure Pipeline 1 stage2-k8s apply has run to create the Application,"
+          echo "or verify ArgoCD is syncing the 'platform' Application which manages platform components."
           exit 1
 
       - name: Deployment summary
@@ -352,5 +407,5 @@ jobs:
           echo "Deployment failed!"
           kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
           kubectl describe pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
-          kubectl get application finguard -n argocd -o yaml
+          kubectl get application finguard -n argocd -o yaml 2>/dev/null || echo "Application not found or kubectl unavailable"
           exit 1

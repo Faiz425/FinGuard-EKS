@@ -187,10 +187,10 @@ EOT
     value = "false"
   }
 
-  # Use ECR mirror for images
+  # Use official public images (Quay/Docker Hub)
   set {
     name  = "server.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/argoproj/argocd"
+    value = "quay.io/argoproj/argocd"
   }
   set {
     name  = "server.image.tag"
@@ -198,7 +198,7 @@ EOT
   }
   set {
     name  = "repoServer.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/argoproj/argocd"
+    value = "quay.io/argoproj/argocd"
   }
   set {
     name  = "repoServer.image.tag"
@@ -206,7 +206,7 @@ EOT
   }
   set {
     name  = "applicationController.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/argoproj/argocd"
+    value = "quay.io/argoproj/argocd"
   }
   set {
     name  = "applicationController.image.tag"
@@ -214,7 +214,7 @@ EOT
   }
   set {
     name  = "redis.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/redis"
+    value = "docker.io/redis"
   }
   set {
     name  = "redis.image.tag"

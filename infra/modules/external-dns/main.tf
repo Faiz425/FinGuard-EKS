@@ -160,10 +160,10 @@ resource "helm_release" "external_dns" {
     value = "50Mi"
   }
 
-  # Use ECR mirror for images
+  # Use official public images (Docker Hub / Bitnami)
   set {
     name  = "image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/external-dns/external-dns"
+    value = "docker.io/bitnami/external-dns"
   }
   set {
     name  = "image.tag"

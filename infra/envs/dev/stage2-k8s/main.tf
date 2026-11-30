@@ -199,6 +199,7 @@ module "monitoring" {
   retention_days         = "15d"
   storage_size           = "10Gi"
   grafana_admin_password = var.grafana_admin_password
+  storage_class_name     = "gp2" # Cluster only has gp2 StorageClass
 
   # No implicit dependency on nginx_ingress - monitoring is independent
 }

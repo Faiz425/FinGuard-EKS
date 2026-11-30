@@ -121,10 +121,10 @@ resource "helm_release" "cert_manager" {
     value = "128Mi"
   }
 
-  # Use ECR mirror for images to avoid Docker Hub/quay.io rate limits
+  # Use official quay.io images
   set {
     name  = "image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/jetstack/cert-manager-controller"
+    value = "quay.io/jetstack/cert-manager-controller"
   }
   set {
     name  = "image.tag"
@@ -132,7 +132,7 @@ resource "helm_release" "cert_manager" {
   }
   set {
     name  = "webhook.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/jetstack/cert-manager-webhook"
+    value = "quay.io/jetstack/cert-manager-webhook"
   }
   set {
     name  = "webhook.image.tag"
@@ -140,7 +140,7 @@ resource "helm_release" "cert_manager" {
   }
   set {
     name  = "cainjector.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/jetstack/cert-manager-cainjector"
+    value = "quay.io/jetstack/cert-manager-cainjector"
   }
   set {
     name  = "cainjector.image.tag"

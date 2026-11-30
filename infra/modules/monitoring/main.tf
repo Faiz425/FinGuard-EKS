@@ -144,7 +144,7 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
-    value = "gp3" # Use gp3 for better price/performance
+    value = var.storage_class_name
   }
   set {
     name  = "prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues"
@@ -174,10 +174,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "prometheus.prometheusSpec.resources.limits.memory"
     value = "2Gi"
   }
-  # Use ECR mirror for Prometheus image
+  # Use official public images (Quay/Docker Hub)
   set {
     name  = "prometheus.prometheusSpec.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus/prometheus"
+    value = "quay.io/prometheus/prometheus"
   }
   set {
     name  = "prometheus.prometheusSpec.image.tag"
@@ -229,7 +229,7 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "grafana.persistence.storageClassName"
-    value = "gp3"
+    value = var.storage_class_name
   }
   set {
     name  = "grafana.adminPassword"
@@ -259,10 +259,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "grafana.resources.limits.memory"
     value = "512Mi"
   }
-  # Use ECR mirror for Grafana image
+  # Use official public images (Docker Hub)
   set {
     name  = "grafana.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/grafana/grafana"
+    value = "docker.io/grafana/grafana"
   }
   set {
     name  = "grafana.image.tag"
@@ -278,10 +278,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "prometheusOperator.admissionWebhooks.patch.enabled"
     value = "false"
   }
-  # Use ECR mirror for Prometheus Operator image
+  # Use official public images (Quay)
   set {
     name  = "prometheusOperator.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus-operator/prometheus-operator"
+    value = "quay.io/prometheus-operator/prometheus-operator"
   }
   set {
     name  = "prometheusOperator.image.tag"
@@ -315,10 +315,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "nodeExporter.resources.limits.memory"
     value = "100Mi"
   }
-  # Use ECR mirror for Node Exporter image
+  # Use official public images (Quay)
   set {
     name  = "nodeExporter.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/prometheus/node-exporter"
+    value = "quay.io/prometheus/node-exporter"
   }
   set {
     name  = "nodeExporter.image.tag"
@@ -346,10 +346,10 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "kubeStateMetrics.resources.limits.memory"
     value = "100Mi"
   }
-  # Use ECR mirror for Kube State Metrics image
+  # Use official public images (Docker Hub)
   set {
     name  = "kubeStateMetrics.image.repository"
-    value = "602401143452.dkr.ecr.eu-west-2.amazonaws.com/kube-state-metrics/kube-state-metrics"
+    value = "docker.io/kube-state-metrics/kube-state-metrics"
   }
   set {
     name  = "kubeStateMetrics.image.tag"
@@ -368,6 +368,16 @@ resource "helm_release" "kube_prometheus_stack" {
     kubernetes_service_account.node_exporter,
     kubernetes_service_account.kube_state_metrics,
   ]
+}
+
+# ─── Wait for kube-prometheus-stack CRDs to be registered ───
+# The Helm release installs ServiceMonitor, PodMonitor, PrometheusRule, and other CRDs.
+# Terraform's Kubernetes provider validates manifests during plan by querying the API server.
+# This sleep ensures CRDs are registered before any dependent resources are planned/applied.
+resource "time_sleep" "wait_for_monitoring_crds" {
+  depends_on = [helm_release.kube_prometheus_stack]
+
+  create_duration = "60s"
 }
 
 # ─── Grafana Dashboards (ConfigMaps with grafana_dashboard label) ───
