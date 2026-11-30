@@ -46,8 +46,8 @@ on:
         type: string
 
 concurrency:
-  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || 'state' }}
-  cancel-in-progress: false
+  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -360,23 +360,35 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
 
-      - name: Download Plan Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: terraform-plan-stage1-${{ env.TF_ENV }}-${{ github.run_id }}
-          path: ${{ env.STAGE1_DIR }}
+      - name: Terraform Plan (stage1-aws) - Fresh plan before apply
+        id: plan
+        working-directory: ${{ env.STAGE1_DIR }}
+        env:
+          TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
+        shell: bash
+        run: |
+          set +e
+          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color
+          PLAN_EXIT=$?
+          set -e
+
+          case "$PLAN_EXIT" in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
+          esac
 
       - name: Terraform Apply (stage1-aws)
-        if: needs.tf-plan-stage1.outputs.has_changes == 'true'
+        if: steps.plan.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform apply -lock-timeout=5m tfplan
 
       - name: No changes to apply
-        if: needs.tf-plan-stage1.outputs.has_changes == 'false'
+        if: steps.plan.outputs.has_changes == 'false'
         run: echo "No changes to apply"
 
       - name: Verify Deployment
-        if: needs.tf-plan-stage1.outputs.has_changes == 'true'
+        if: steps.plan.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform output
 
