@@ -162,7 +162,7 @@ module "external_dns" {
   project_name           = "finguard"
   environment            = "dev"
   namespace              = "external-dns"
-  chart_version          = "9.0.2"
+  chart_version          = "1.15.0"
   # Use private hosted zone for dev (no public domain cost)
   domain_filter = "finguard.local"
   txt_owner_id  = "finguard-dev"
@@ -199,7 +199,7 @@ module "monitoring" {
   retention_days         = "15d"
   storage_size           = "10Gi"
   grafana_admin_password = var.grafana_admin_password
-  storage_class_name     = "gp2" # Cluster only has gp2 StorageClass
+  storage_class_name     = "gp3" # AWS EKS default StorageClass (gp2 deprecated)
 
   # No implicit dependency on nginx_ingress - monitoring is independent
 }

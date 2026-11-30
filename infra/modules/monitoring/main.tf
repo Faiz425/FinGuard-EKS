@@ -7,6 +7,30 @@ locals {
     Environment = var.environment
     ManagedBy   = "terraform"
   }
+
+  # Dev-friendly resource sizing (t3.medium = 2 vCPU, 4 GiB)
+  # Reduce requests significantly to fit on single node with system pods
+  is_dev                     = var.environment == "dev"
+  prometheus_requests_cpu    = local.is_dev ? "50m" : "100m"
+  prometheus_requests_memory = local.is_dev ? "256Mi" : "500Mi"
+  prometheus_limits_cpu      = local.is_dev ? "500m" : "1000m"
+  prometheus_limits_memory   = local.is_dev ? "1Gi" : "2Gi"
+  grafana_requests_cpu       = local.is_dev ? "25m" : "50m"
+  grafana_requests_memory    = local.is_dev ? "64Mi" : "100Mi"
+  grafana_limits_cpu         = local.is_dev ? "250m" : "500m"
+  grafana_limits_memory      = local.is_dev ? "256Mi" : "512Mi"
+  nodeexporter_requests_cpu  = local.is_dev ? "25m" : "50m"
+  nodeexporter_requests_mem  = local.is_dev ? "25Mi" : "50Mi"
+  nodeexporter_limits_cpu    = local.is_dev ? "100m" : "200m"
+  nodeexporter_limits_mem    = local.is_dev ? "50Mi" : "100Mi"
+  ksmetrics_requests_cpu     = local.is_dev ? "25m" : "50m"
+  ksmetrics_requests_mem     = local.is_dev ? "25Mi" : "50Mi"
+  ksmetrics_limits_cpu       = local.is_dev ? "100m" : "200m"
+  ksmetrics_limits_mem       = local.is_dev ? "50Mi" : "100Mi"
+
+  # For dev: use emptyDir for Prometheus to avoid PVC binding issues on gp2
+  # In prod, use PVC with retention
+  prometheus_storage_type = local.is_dev ? "emptyDir" : "pvc"
 }
 
 # ─── Providers (configured for EKS cluster) ───
@@ -140,13 +164,24 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "prometheus.prometheusSpec.retention"
     value = var.retention_days
   }
+  # Storage: emptyDir for dev (no PVC binding issues), PVC for prod
+  # Use proper YAML for emptyDir: {} and null for volumeClaimTemplate
+  set {
+    name  = "prometheus.prometheusSpec.storageSpec.emptyDir"
+    value = local.is_dev ? "{}" : "null"
+  }
+  set {
+    name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate"
+    value = local.is_dev ? "null" : ""
+  }
+  # For prod, set PVC size and storageClass via nested sets (Helm handles merge)
   set {
     name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage"
-    value = var.storage_size
+    value = local.is_dev ? "" : var.storage_size
   }
   set {
     name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
-    value = var.storage_class_name
+    value = local.is_dev ? "" : var.storage_class_name
   }
   set {
     name  = "prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues"
@@ -162,19 +197,19 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "prometheus.prometheusSpec.resources.requests.cpu"
-    value = "100m"
+    value = local.prometheus_requests_cpu
   }
   set {
     name  = "prometheus.prometheusSpec.resources.requests.memory"
-    value = "500Mi"
+    value = local.prometheus_requests_memory
   }
   set {
     name  = "prometheus.prometheusSpec.resources.limits.cpu"
-    value = "1000m"
+    value = local.prometheus_limits_cpu
   }
   set {
     name  = "prometheus.prometheusSpec.resources.limits.memory"
-    value = "2Gi"
+    value = local.prometheus_limits_memory
   }
   # Use official public images (Quay/Docker Hub)
   set {
@@ -221,17 +256,18 @@ resource "helm_release" "kube_prometheus_stack" {
     name  = "grafana.enabled"
     value = "true"
   }
+  # Persistence: disabled for dev (emptyDir), enabled for prod
   set {
     name  = "grafana.persistence.enabled"
-    value = "true"
+    value = local.is_dev ? "false" : "true"
   }
   set {
     name  = "grafana.persistence.size"
-    value = "5Gi"
+    value = local.is_dev ? "" : "5Gi"
   }
   set {
     name  = "grafana.persistence.storageClassName"
-    value = var.storage_class_name
+    value = local.is_dev ? "" : var.storage_class_name
   }
   set {
     name  = "grafana.adminPassword"
@@ -247,19 +283,19 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "grafana.resources.requests.cpu"
-    value = "50m"
+    value = local.grafana_requests_cpu
   }
   set {
     name  = "grafana.resources.requests.memory"
-    value = "100Mi"
+    value = local.grafana_requests_memory
   }
   set {
     name  = "grafana.resources.limits.cpu"
-    value = "500m"
+    value = local.grafana_limits_cpu
   }
   set {
     name  = "grafana.resources.limits.memory"
-    value = "512Mi"
+    value = local.grafana_limits_memory
   }
   # Use official public images (Docker Hub)
   set {
@@ -303,19 +339,19 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "nodeExporter.resources.requests.cpu"
-    value = "50m"
+    value = local.nodeexporter_requests_cpu
   }
   set {
     name  = "nodeExporter.resources.requests.memory"
-    value = "50Mi"
+    value = local.nodeexporter_requests_mem
   }
   set {
     name  = "nodeExporter.resources.limits.cpu"
-    value = "200m"
+    value = local.nodeexporter_limits_cpu
   }
   set {
     name  = "nodeExporter.resources.limits.memory"
-    value = "100Mi"
+    value = local.nodeexporter_limits_mem
   }
   # Use official public images (Quay)
   set {
@@ -334,19 +370,19 @@ resource "helm_release" "kube_prometheus_stack" {
   }
   set {
     name  = "kubeStateMetrics.resources.requests.cpu"
-    value = "50m"
+    value = local.ksmetrics_requests_cpu
   }
   set {
     name  = "kubeStateMetrics.resources.requests.memory"
-    value = "50Mi"
+    value = local.ksmetrics_requests_mem
   }
   set {
     name  = "kubeStateMetrics.resources.limits.cpu"
-    value = "200m"
+    value = local.ksmetrics_limits_cpu
   }
   set {
     name  = "kubeStateMetrics.resources.limits.memory"
-    value = "100Mi"
+    value = local.ksmetrics_limits_mem
   }
   # Use official public images (Docker Hub)
   set {

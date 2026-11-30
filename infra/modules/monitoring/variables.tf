@@ -68,5 +68,5 @@ variable "grafana_admin_password" {
 variable "storage_class_name" {
   description = "Storage class name for PVCs (e.g., gp2, gp3)"
   type        = string
-  default     = "gp2"
+  default     = "gp3"
 }
