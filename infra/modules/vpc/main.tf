@@ -230,18 +230,12 @@ resource "aws_security_group" "vpc_endpoints" {
 
 
 # ─── Security Group for EKS Cluster (control plane) ───
+# Inline ingress removed to avoid ownership conflict with aws_security_group_rule resources.
+# All ingress rules are managed as separate aws_security_group_rule resources.
 resource "aws_security_group" "eks_cluster" {
   name        = "${var.project_name}-${var.environment}-eks-cluster"
   description = "EKS cluster control plane security group"
   vpc_id      = aws_vpc.main.id
-
-  ingress {
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = var.eks_cluster_public_access_cidrs
-    description = "Allow HTTPS to EKS API from restricted CIDRs (matching public_access_cidrs)"
-  }
 
   tags = merge(local.common_tags, {
     Name = "${var.project_name}-${var.environment}-eks-cluster-sg"
@@ -249,6 +243,17 @@ resource "aws_security_group" "eks_cluster" {
 
   # Checkov skip: SG attached to EKS cluster at creation (not visible in plan as separate attachment)
   # checkov:skip=CKV2_AWS_5:Security group attached to EKS cluster via vpc_config.security_group_ids at cluster creation
+}
+
+# ─── EKS Cluster Ingress: Public CIDR Access (managed as separate rule to avoid inline+rule ownership conflict) ───
+resource "aws_security_group_rule" "eks_cluster_from_public_cidr" {
+  type              = "ingress"
+  from_port         = 443
+  to_port           = 443
+  protocol          = "tcp"
+  security_group_id = aws_security_group.eks_cluster.id
+  cidr_blocks       = var.eks_cluster_public_access_cidrs
+  description       = "Allow HTTPS to EKS API from restricted CIDRs (matching public_access_cidrs)"
 }
 
 # ─── Security Group for EKS Worker Nodes ───

@@ -1,0 +1,179 @@
+module.eks.data.aws_caller_identity.current: Reading...
+module.iam.data.aws_iam_role.github_actions_tf_destroy: Reading...
+module.iam.data.aws_iam_role.github_actions_tf_plan: Reading...
+module.ecr.data.aws_caller_identity.current: Reading...
+module.iam.data.aws_iam_role.github_actions_eks_deploy: Reading...
+module.iam.data.aws_iam_role.github_actions_ecr_push: Reading...
+module.iam.data.aws_caller_identity.current: Reading...
+module.ecr.aws_ecr_repository.repos["app"]: Refreshing state... [id=finguard-dev-app]
+module.eks.aws_iam_role.eks_cluster: Refreshing state... [id=finguard-dev-eks-cluster-role]
+module.eks.aws_iam_role.eks_nodes: Refreshing state... [id=finguard-dev-eks-nodes-role]
+module.iam.data.aws_caller_identity.current: Read complete after 0s [id=113462084471]
+module.iam.data.aws_iam_role.github_actions_tf_apply: Reading...
+module.eks.data.aws_caller_identity.current: Read complete after 0s [id=113462084471]
+module.vpc.data.aws_region.current: Reading...
+module.vpc.data.aws_region.current: Read complete after 0s [id=eu-west-2]
+module.ecr.data.aws_caller_identity.current: Read complete after 0s [id=113462084471]
+module.vpc.aws_vpc.main: Refreshing state... [id=vpc-08921d08543dffa1c]
+module.eks.aws_kms_key.eks_secrets: Refreshing state... [id=40dda0c5-b613-4d6b-8317-0186dc705171]
+module.ecr.aws_ecr_repository_policy.repos["app"]: Refreshing state... [id=finguard-dev-app]
+module.ecr.aws_ecr_lifecycle_policy.repos["app"]: Refreshing state... [id=finguard-dev-app]
+module.eks.aws_kms_alias.eks_secrets: Refreshing state... [id=alias/finguard-dev-eks-secrets]
+module.iam.data.aws_iam_role.github_actions_eks_deploy: Read complete after 0s [id=finguard-dev-github-actions-eks-deploy]
+module.iam.data.aws_iam_role.github_actions_tf_destroy: Read complete after 0s [id=finguard-dev-github-actions-tf-destroy]
+module.iam.data.aws_iam_role.github_actions_ecr_push: Read complete after 0s [id=finguard-dev-github-actions-ecr-push]
+module.iam.data.aws_iam_role.github_actions_tf_plan: Read complete after 0s [id=finguard-dev-github-actions-tf-plan]
+module.iam.data.aws_iam_role.github_actions_tf_apply: Read complete after 0s [id=finguard-dev-github-actions-tf-apply]
+module.eks.aws_iam_role_policy_attachment.ecr_readonly: Refreshing state... [id=finguard-dev-eks-nodes-role-20261129120044324700000003]
+module.eks.aws_iam_role_policy_attachment.cloudwatch_logs: Refreshing state... [id=finguard-dev-eks-nodes-role-20261129120044473000000006]
+module.eks.aws_iam_role_policy_attachment.eks_cni_policy: Refreshing state... [id=finguard-dev-eks-nodes-role-20261129120044407800000005]
+module.eks.aws_iam_role_policy_attachment.eks_worker_node_policy: Refreshing state... [id=finguard-dev-eks-nodes-role-20261129120044347800000004]
+module.eks.aws_iam_role_policy_attachment.eks_cluster_policy: Refreshing state... [id=finguard-dev-eks-cluster-role-20261129120044157100000002]
+module.eks.aws_iam_role_policy_attachment.eks_vpc_resource_controller: Refreshing state... [id=finguard-dev-eks-cluster-role-20261129120044135200000001]
+module.vpc.aws_subnet.private[1]: Refreshing state... [id=subnet-08601a18e7061483a]
+module.vpc.aws_subnet.private[0]: Refreshing state... [id=subnet-050f331e48afcc25c]
+module.vpc.aws_security_group.vpc_endpoints: Refreshing state... [id=sg-03238947e98043929]
+module.vpc.aws_internet_gateway.main: Refreshing state... [id=igw-03b50e814a3668883]
+module.vpc.aws_route_table.private[0]: Refreshing state... [id=rtb-0ce821d079bf1996b]
+module.vpc.aws_subnet.public[0]: Refreshing state... [id=subnet-030bfbb9d34194bc0]
+module.vpc.aws_subnet.public[1]: Refreshing state... [id=subnet-093fcc5359400024d]
+module.vpc.aws_security_group.eks_cluster: Refreshing state... [id=sg-090a59300f91d5945]
+module.vpc.aws_security_group.eks_nodes: Refreshing state... [id=sg-0dc60ab207d465cb4]
+module.vpc.aws_route_table.public: Refreshing state... [id=rtb-063ff8348e64eddd4]
+module.vpc.aws_vpc_endpoint.s3[0]: Refreshing state... [id=vpce-0965b7f700ce1622c]
+module.vpc.aws_security_group_rule.eks_nodes_self: Refreshing state... [id=sgrule-2324766605]
+module.vpc.aws_security_group_rule.eks_nodes_from_vpc_cidr: Refreshing state... [id=sgrule-3366418138]
+module.vpc.aws_security_group_rule.eks_cluster_from_nodes: Refreshing state... [id=sgrule-423407077]
+module.vpc.aws_security_group_rule.eks_nodes_from_cluster: Refreshing state... [id=sgrule-2815613750]
+module.vpc.aws_vpc_endpoint.ecr_api[0]: Refreshing state... [id=vpce-0b3b0f746410b415e]
+module.vpc.aws_route_table_association.private[1]: Refreshing state... [id=rtbassoc-0d2801bc8f4ae159a]
+module.vpc.aws_vpc_endpoint.cloudwatch_logs[0]: Refreshing state... [id=vpce-0b062127bc7efbe9e]
+module.vpc.aws_route_table_association.private[0]: Refreshing state... [id=rtbassoc-09a8fc4a96005316c]
+module.vpc.aws_vpc_endpoint.ecr_dkr[0]: Refreshing state... [id=vpce-0c452c9a83cec6929]
+module.vpc.aws_vpc_endpoint.ec2[0]: Refreshing state... [id=vpce-00f42ea07320bc6dd]
+module.vpc.aws_route_table_association.public[1]: Refreshing state... [id=rtbassoc-0db4c5cf3dac49cfd]
+module.vpc.aws_route_table_association.public[0]: Refreshing state... [id=rtbassoc-07f3b77cc9a143e38]
+module.eks.aws_eks_cluster.main: Refreshing state... [id=finguard-dev]
+module.eks.aws_eks_addon.vpc_cni: Refreshing state... [id=finguard-dev:vpc-cni]
+module.eks.aws_eks_addon.coredns: Refreshing state... [id=finguard-dev:coredns]
+module.eks.aws_eks_addon.kube_proxy: Refreshing state... [id=finguard-dev:kube-proxy]
+module.eks.aws_eks_node_group.primary: Refreshing state... [id=finguard-dev:primary]
+module.iam.data.aws_iam_policy_document.irsa_trust["falco"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["grafana"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["falco"]: Read complete after 0s [id=1827017557]
+module.iam.data.aws_iam_policy_document.irsa_trust["grafana"]: Read complete after 0s [id=3461600538]
+module.iam.data.aws_iam_policy_document.irsa_trust["trivy_scanner"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["kyverno"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["kyverno"]: Read complete after 0s [id=1873671784]
+module.iam.data.aws_iam_policy_document.irsa_trust["trivy_scanner"]: Read complete after 0s [id=4228486136]
+module.iam.data.aws_iam_policy_document.irsa_trust["prometheus"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["external_dns"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["prometheus"]: Read complete after 0s [id=1840861292]
+module.iam.data.aws_iam_policy_document.irsa_trust["external_dns"]: Read complete after 0s [id=4288020409]
+module.iam.data.aws_iam_policy_document.irsa_trust["nginx_ingress"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["cert_manager"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["nginx_ingress"]: Read complete after 0s [id=2189325647]
+module.iam.data.aws_iam_policy_document.irsa_trust["cert_manager"]: Read complete after 0s [id=3734736252]
+module.iam.data.aws_iam_policy_document.irsa_trust["ebs_csi_driver"]: Reading...
+module.iam.data.aws_iam_policy_document.irsa_trust["ebs_csi_driver"]: Read complete after 0s [id=3324781866]
+module.iam.aws_iam_role.irsa["falco"]: Refreshing state... [id=finguard-dev-falco]
+module.iam.aws_iam_role.irsa["external_dns"]: Refreshing state... [id=finguard-dev-external_dns]
+module.iam.aws_iam_role.irsa["grafana"]: Refreshing state... [id=finguard-dev-grafana]
+module.iam.aws_iam_role.irsa["trivy_scanner"]: Refreshing state... [id=finguard-dev-trivy_scanner]
+module.iam.aws_iam_role.irsa["nginx_ingress"]: Refreshing state... [id=finguard-dev-nginx_ingress]
+module.iam.aws_iam_role.irsa["cert_manager"]: Refreshing state... [id=finguard-dev-cert_manager]
+module.iam.aws_iam_role.irsa["prometheus"]: Refreshing state... [id=finguard-dev-prometheus]
+module.iam.aws_iam_role.irsa["ebs_csi_driver"]: Refreshing state... [id=finguard-dev-ebs_csi_driver]
+module.iam.aws_iam_role.irsa["kyverno"]: Refreshing state... [id=finguard-dev-kyverno]
+module.iam.aws_iam_role_policy.falco: Refreshing state... [id=finguard-dev-falco:terraform-20261129131700057100000003]
+module.iam.aws_iam_role_policy.kyverno: Refreshing state... [id=finguard-dev-kyverno:terraform-20261129131700576400000009]
+module.iam.aws_iam_role_policy.trivy_scanner: Refreshing state... [id=finguard-dev-trivy_scanner:terraform-2026112913170079870000000a]
+module.iam.aws_iam_role_policy.prometheus: Refreshing state... [id=finguard-dev-prometheus:terraform-20261129131700057700000004]
+module.iam.aws_iam_role_policy.nginx_ingress: Refreshing state... [id=finguard-dev-nginx_ingress:terraform-2026112913170079870000000b]
+module.iam.aws_iam_role_policy.external_dns: Refreshing state... [id=finguard-dev-external_dns:terraform-20261129131700060500000007]
+module.iam.aws_iam_role_policy.grafana: Refreshing state... [id=finguard-dev-grafana:terraform-20261129131700055500000001]
+module.iam.aws_iam_role_policy.ebs_csi_driver: Refreshing state... [id=finguard-dev-ebs_csi_driver:terraform-20261129131700056600000002]
+module.iam.aws_iam_role_policy.cert_manager: Refreshing state... [id=finguard-dev-cert_manager:terraform-20261129131700521500000008]
+aws_eks_access_entry.github_actions_deploy: Refreshing state... [id=finguard-dev:arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy]
+aws_eks_addon.ebs_csi_driver: Refreshing state... [id=finguard-dev:aws-ebs-csi-driver]
+aws_eks_access_policy_association.github_actions_deploy_admin: Refreshing state... [id=finguard-dev#arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy#arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+  ~ update in-place
+
+Terraform will perform the following actions:
+
+  # aws_eks_access_entry.github_actions_tf_plan will be created
+  + resource "aws_eks_access_entry" "github_actions_tf_plan" {
+      + access_entry_arn  = (known after apply)
+      + cluster_name      = "finguard-dev"
+      + created_at        = (known after apply)
+      + id                = (known after apply)
+      + kubernetes_groups = (known after apply)
+      + modified_at       = (known after apply)
+      + principal_arn     = "arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-plan"
+      + tags              = {
+          + "Environment" = "dev"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "finguard"
+        }
+      + tags_all          = {
+          + "Environment" = "dev"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "finguard"
+        }
+      + type              = "STANDARD"
+      + user_name         = (known after apply)
+    }
+
+  # aws_eks_access_policy_association.github_actions_tf_plan_view will be created
+  + resource "aws_eks_access_policy_association" "github_actions_tf_plan_view" {
+      + associated_at = (known after apply)
+      + cluster_name  = "finguard-dev"
+      + id            = (known after apply)
+      + modified_at   = (known after apply)
+      + policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+      + principal_arn = "arn:aws:iam::113462084471:role/finguard-dev-github-actions-tf-plan"
+
+      + access_scope {
+          + type = "cluster"
+        }
+    }
+
+  # module.vpc.aws_security_group.eks_cluster will be updated in-place
+  ~ resource "aws_security_group" "eks_cluster" {
+        id                     = "sg-090a59300f91d5945"
+      ~ ingress                = [
+          - {
+              - cidr_blocks      = []
+              - description      = "Allow worker nodes to access EKS API server"
+              - from_port        = 443
+              - ipv6_cidr_blocks = []
+              - prefix_list_ids  = []
+              - protocol         = "tcp"
+              - security_groups  = [
+                  - "sg-0dc60ab207d465cb4",
+                ]
+              - self             = false
+              - to_port          = 443
+            },
+            # (1 unchanged element hidden)
+        ]
+        name                   = "finguard-dev-eks-cluster"
+        tags                   = {
+            "Environment" = "dev"
+            "ManagedBy"   = "terraform"
+            "Name"        = "finguard-dev-eks-cluster-sg"
+            "Project"     = "finguard"
+        }
+        # (8 unchanged attributes hidden)
+    }
+
+Plan: 2 to add, 1 to change, 0 to destroy.
+
+─────────────────────────────────────────────────────────────────────────────
+
+Note: You didn't use the -out option to save this plan, so Terraform can't
+guarantee to take exactly these actions if you run "terraform apply" now.

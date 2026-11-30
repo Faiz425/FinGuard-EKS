@@ -136,6 +136,74 @@ resource "aws_eks_access_policy_association" "github_actions_deploy_admin" {
   depends_on = [aws_eks_access_entry.github_actions_deploy]
 }
 
+# ─── EKS Access Entry for GitHub Actions Terraform Plan Role ───
+# This allows the bootstrap-managed tf-plan role to authenticate to the cluster
+# and perform read-only Kubernetes operations during Terraform plan (drift detection).
+# Created at root level to break EKS ↔ IAM dependency cycle.
+resource "aws_eks_access_entry" "github_actions_tf_plan" {
+  cluster_name  = module.eks.cluster_id
+  principal_arn = module.iam.github_actions_tf_plan_role_arn
+  type          = "STANDARD"
+
+  tags = {
+    Project     = "finguard"
+    Environment = "dev"
+    ManagedBy   = "terraform"
+  }
+
+  depends_on = [module.eks, module.iam]
+}
+
+# ─── EKS Access Policy Association for Terraform Plan Role ───
+# Grant read-only Kubernetes permissions for Terraform plan operations.
+# Uses AmazonEKSViewPolicy with cluster scope for drift detection across all namespaces.
+# This is least-privilege: read-only, no write permissions.
+resource "aws_eks_access_policy_association" "github_actions_tf_plan_view" {
+  cluster_name  = module.eks.cluster_id
+  principal_arn = module.iam.github_actions_tf_plan_role_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [aws_eks_access_entry.github_actions_tf_plan]
+}
+
+# ─── EKS Access Entry for GitHub Actions Terraform Apply Role ───
+# This allows the bootstrap-managed tf-apply role to authenticate to the cluster
+# and perform Kubernetes operations during Terraform apply (resource creation).
+# Created at root level to break EKS ↔ IAM dependency cycle.
+resource "aws_eks_access_entry" "github_actions_tf_apply" {
+  cluster_name  = module.eks.cluster_id
+  principal_arn = module.iam.github_actions_tf_apply_role_arn
+  type          = "STANDARD"
+
+  tags = {
+    Project     = "finguard"
+    Environment = "dev"
+    ManagedBy   = "terraform"
+  }
+
+  depends_on = [module.eks, module.iam]
+}
+
+# ─── EKS Access Policy Association for Terraform Apply Role ───
+# Grant Kubernetes admin permissions for Terraform apply operations across
+# all Stage 2 target namespaces (argocd, cert-manager, external-dns,
+# ingress-nginx, monitoring) and cluster-scoped resources (namespaces, CRDs).
+# Uses AmazonEKSClusterAdminPolicy with cluster scope for the dedicated
+# Terraform apply role.
+resource "aws_eks_access_policy_association" "github_actions_tf_apply_admin" {
+  cluster_name  = module.eks.cluster_id
+  principal_arn = module.iam.github_actions_tf_apply_role_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [aws_eks_access_entry.github_actions_tf_apply]
+}
+
 # ─── Outputs for Stage 2 consumption ───
 output "vpc_id" {
   description = "VPC ID"

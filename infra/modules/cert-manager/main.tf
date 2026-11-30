@@ -80,7 +80,7 @@ resource "helm_release" "cert_manager" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout         = 600
+  timeout         = 900
   wait_for_jobs   = true
   cleanup_on_fail = true
   atomic          = true
@@ -157,7 +157,7 @@ resource "helm_release" "cert_manager" {
 resource "time_sleep" "wait_for_cert_manager_crds" {
   depends_on = [helm_release.cert_manager]
 
-  create_duration = "30s"
+  create_duration = "60s"
 }
 
 # ─── Self-Signed ClusterIssuer (for dev without public domain) ───
