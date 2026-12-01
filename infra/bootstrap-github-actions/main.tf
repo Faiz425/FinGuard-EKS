@@ -327,7 +327,14 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "ec2:CreateVpcEndpoint",
           "ec2:CreateTags"
         ]
-        Resource = "*"
+        Resource = [
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:subnet/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:internet-gateway/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:route-table/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:security-group/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc-endpoint/*"
+        ]
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -380,7 +387,11 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "elasticloadbalancing:CreateTargetGroup",
           "elasticloadbalancing:AddTags"
         ]
-        Resource = "*"
+        Resource = [
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:loadbalancer/*",
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:targetgroup/*",
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:listener/*"
+        ]
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
