@@ -480,9 +480,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         }
       },
       {
-        Sid      = "ELBDescribe"
-        Effect   = "Allow"
-        Action   = ["elasticloadbalancing:Describe*"]
+        Sid    = "ELBDescribe"
+        Effect = "Allow"
+        Action = ["elasticloadbalancing:Describe*"]
         Resource = [
           "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:loadbalancer/*",
           "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:targetgroup/*",
