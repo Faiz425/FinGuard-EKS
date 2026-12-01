@@ -102,6 +102,41 @@ resource "time_sleep" "wait_for_argocd_crds" {
   create_duration = "60s"
 }
 
+# ─── ArgoCD ConfigMap (argocd-cm) ───
+resource "kubernetes_manifest" "argocd_cm" {
+  manifest = {
+    apiVersion = "v1"
+    kind       = "ConfigMap"
+    metadata = {
+      name      = "argocd-cm"
+      namespace = var.namespace
+    }
+    data = {
+      "application.instanceLabelKey" = "argocd.argoproj.io/instance"
+      "server.insecure"              = "true"
+      "server.rootpath"              = "/argocd"
+    }
+  }
+  depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
+}
+
+# ─── ArgoCD RBAC ConfigMap (argocd-rbac-cm) ───
+resource "kubernetes_manifest" "argocd_rbac_cm" {
+  manifest = {
+    apiVersion = "v1"
+    kind       = "ConfigMap"
+    metadata = {
+      name      = "argocd-rbac-cm"
+      namespace = var.namespace
+    }
+    data = {
+      "policy.default" = "role:readonly"
+      "policy.csv"     = "p,role:admin,applications,*,*,*,allow\np,role:admin,clusters,*,*,*,allow\np,role:admin,repositories,*,*,*,allow\np,role:admin,projects,*,*,*,allow\np,role:admin,gpgkeys,*,*,*,allow\np,role:readonly,applications,get,*,*,allow\np,role:readonly,clusters,get,*,*,allow\np,role:readonly,repositories,get,*,*,allow\np,role:readonly,projects,get,*,*,allow"
+    }
+  }
+  depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
+}
+
 # ─── ArgoCD Project ───
 resource "kubernetes_manifest" "argocd_project" {
   manifest = {

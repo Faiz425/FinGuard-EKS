@@ -47,23 +47,5 @@ dex:
   enabled: false
 notifications:
   enabled: false
-configs:
-  cm:
-    application:
-      instanceLabelKey: argocd.argoproj.io/instance
-    server:
-      insecure: true
-      rootpath: /argocd
-  rbac:
-    policy:
-      default: role:readonly
-      csv: |
-        p,role:admin,applications,*,*,*,allow
-        p,role:admin,clusters,*,*,*,allow
-        p,role:admin,repositories,*,*,*,allow
-        p,role:admin,projects,*,*,*,allow
-        p,role:admin,gpgkeys,*,*,*,allow
-        p,role:readonly,applications,get,*,*,allow
-        p,role:readonly,clusters,get,*,*,allow
-        p,role:readonly,repositories,get,*,*,allow
-        p,role:readonly,projects,get,*,*,allow
+# configs section removed to avoid ConfigMap unmarshal issues
+# ConfigMaps will be created as separate kubernetes_manifest resources

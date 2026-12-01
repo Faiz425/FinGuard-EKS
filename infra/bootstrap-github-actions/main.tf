@@ -575,7 +575,8 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
           "iam:GetPolicy",
           "iam:ListPolicies",
           "iam:SimulatePrincipalPolicy",
-          "iam:ListAttachedRolePolicies"
+          "iam:ListAttachedRolePolicies",
+          "iam:GetOpenIDConnectProvider"
         ]
         Resource = [
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-*",
