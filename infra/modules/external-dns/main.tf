@@ -165,7 +165,7 @@ resource "helm_release" "external_dns" {
   }
 
   # Use official public images (registry.k8s.io)
-  # Let chart use default tag matching the chart version
+  # Explicitly set image tag with 'v' prefix (chart expects v0.15.0 format)
   set {
     name  = "image.registry"
     value = "registry.k8s.io"
@@ -173,6 +173,10 @@ resource "helm_release" "external_dns" {
   set {
     name  = "image.repository"
     value = "external-dns/external-dns"
+  }
+  set {
+    name  = "image.tag"
+    value = "v0.15.0"
   }
 
   depends_on = [kubernetes_namespace.external_dns, kubernetes_service_account.external_dns]
