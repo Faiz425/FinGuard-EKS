@@ -376,7 +376,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Sid      = "VPCDescribe"
         Effect   = "Allow"
         Action   = ["ec2:Describe*"]
-        Resource = "*"
+        Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
       },
       {
         Sid    = "ELBCreate"
@@ -525,7 +525,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
           "kms:GetKeyRotationStatus",
           "kms:ListResourceTags"
         ]
-        Resource = "*"
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
       }
     ]
   })
