@@ -1,52 +1,52 @@
 output "nginx_ingress_role_arn" {
   description = "IRSA role ARN for NGINX Ingress Controller"
-  value       = aws_iam_role.irsa["nginx_ingress"].arn
+  value       = try(aws_iam_role.irsa["nginx_ingress"].arn, null)
 }
 
 output "prometheus_role_arn" {
   description = "IRSA role ARN for Prometheus"
-  value       = aws_iam_role.irsa["prometheus"].arn
+  value       = try(aws_iam_role.irsa["prometheus"].arn, null)
 }
 
 output "grafana_role_arn" {
   description = "IRSA role ARN for Grafana"
-  value       = aws_iam_role.irsa["grafana"].arn
+  value       = try(aws_iam_role.irsa["grafana"].arn, null)
 }
 
 output "falco_role_arn" {
   description = "IRSA role ARN for Falco runtime security"
-  value       = aws_iam_role.irsa["falco"].arn
+  value       = try(aws_iam_role.irsa["falco"].arn, null)
 }
 
 output "kyverno_role_arn" {
   description = "IRSA role ARN for Kyverno policy engine"
-  value       = aws_iam_role.irsa["kyverno"].arn
+  value       = try(aws_iam_role.irsa["kyverno"].arn, null)
 }
 
 output "cert_manager_role_arn" {
   description = "IRSA role ARN for Cert Manager"
-  value       = aws_iam_role.irsa["cert_manager"].arn
+  value       = try(aws_iam_role.irsa["cert_manager"].arn, null)
 }
 
 output "external_dns_role_arn" {
   description = "IRSA role ARN for ExternalDNS"
-  value       = aws_iam_role.irsa["external_dns"].arn
+  value       = try(aws_iam_role.irsa["external_dns"].arn, null)
 }
 
 output "trivy_scanner_role_arn" {
   description = "IRSA role ARN for Trivy scanner (CI)"
-  value       = aws_iam_role.irsa["trivy_scanner"].arn
+  value       = try(aws_iam_role.irsa["trivy_scanner"].arn, null)
 }
 
 output "ebs_csi_driver_role_arn" {
   description = "IRSA role ARN for EBS CSI Driver"
-  value       = aws_iam_role.irsa["ebs_csi_driver"].arn
+  value       = try(aws_iam_role.irsa["ebs_csi_driver"].arn, null)
 }
 
 # Map of all roles for easy iteration
 output "all_irsa_roles" {
   description = "Map of all IRSA role names to ARNs"
-  value       = { for k, v in aws_iam_role.irsa : k => v.arn }
+  value       = { for k, v in aws_iam_role.irsa : k => try(v.arn, null) }
 }
 
 # OIDC provider info for reference

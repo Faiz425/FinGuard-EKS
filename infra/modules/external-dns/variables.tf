@@ -42,9 +42,9 @@ variable "namespace" {
 }
 
 variable "chart_version" {
-  description = "ExternalDNS Helm chart version (Bitnami chart v9.x)"
+  description = "ExternalDNS Helm chart version (kubernetes-sigs chart v1.x)"
   type        = string
-  default     = "9.0.3"
+  default     = "1.15.0"
 }
 
 variable "domain_filter" {
