@@ -26,8 +26,8 @@ resource "helm_release" "nginx_ingress" {
 
   # Increased timeout: 15 minutes (900s) with NO atomic rollback
   # Disable atomic to preserve resources on failure for debugging
-  timeout       = 900
-  wait_for_jobs = true
+  timeout                    = 900
+  wait_for_jobs              = true
   atomic                     = false
   cleanup_on_fail            = false
   force_update               = true

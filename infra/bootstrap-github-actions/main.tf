@@ -405,8 +405,8 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
       },
       {
         Sid    = "VPCDescribeExisting"
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "ec2:DescribeVpcs",
           "ec2:DescribeSubnets",
           "ec2:DescribeSecurityGroups",

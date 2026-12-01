@@ -165,8 +165,8 @@ resource "helm_release" "kube_prometheus_stack" {
 
   # Increased timeout: 30 minutes (1800s) with NO atomic rollback
   # kube-prometheus-stack is heavy; disable atomic to preserve resources on failure for debugging
-  timeout       = 1800
-  wait_for_jobs = true
+  timeout         = 1800
+  wait_for_jobs   = true
   atomic          = false
   cleanup_on_fail = false
   reuse_values    = true

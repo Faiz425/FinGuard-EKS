@@ -81,8 +81,8 @@ resource "helm_release" "argocd" {
 
   # Increased timeout: 20 minutes (1200s) with NO atomic rollback
   # Disable atomic to preserve resources on failure for debugging
-  timeout       = 1200
-  wait_for_jobs = true
+  timeout         = 1200
+  wait_for_jobs   = true
   atomic          = false
   cleanup_on_fail = false
   reuse_values    = true
