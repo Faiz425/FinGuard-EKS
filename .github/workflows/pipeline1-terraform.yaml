@@ -415,7 +415,7 @@ jobs:
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Terraform Destroy (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -545,7 +545,7 @@ jobs:
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Terraform Plan (stage2-k8s)
         id: plan
@@ -607,7 +607,7 @@ jobs:
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Terraform Apply (stage2-k8s) - Bootstrap Helm Releases Only
         working-directory: ${{ env.STAGE2_DIR }}
@@ -672,7 +672,7 @@ jobs:
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Terraform Plan (stage2-k8s) - Fresh plan before apply
         id: plan
