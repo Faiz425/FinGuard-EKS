@@ -247,7 +247,7 @@ jobs:
 
       - name: Terraform Init (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Debug workflow_dispatch inputs
         if: github.event_name == 'workflow_dispatch'
@@ -359,7 +359,7 @@ jobs:
 
       - name: Terraform Init (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Download Plan Artifact
         uses: actions/download-artifact@v4
@@ -452,7 +452,7 @@ jobs:
 
       - name: Terraform Init (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
-        run: terraform init
+        run: terraform init -reconfigure
 
       - name: Delete all ECR images (pre-destroy cleanup)
         shell: bash
