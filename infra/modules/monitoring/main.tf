@@ -1,6 +1,6 @@
 variable "ca_certificate_base64" {
   description = "Base64 encoded CA certificate from EKS cluster"
-  type        = "string"
+  type        = string
 }
 
 # Monitoring Module - kube-prometheus-stack (Prometheus, Grafana, AlertManager, Node Exporter, Kube State Metrics)
@@ -178,9 +178,9 @@ resource "helm_release" "kube_prometheus_stack" {
   skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
   force_update    = true
 
-lifecycle {
-  ignore_changes = [force_update]
-}
+  lifecycle {
+    ignore_changes = [force_update]
+  }
 
   # Use values file to avoid Helm --set parsing issues
   values = [local_file.monitoring_values.content]

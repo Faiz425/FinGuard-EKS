@@ -1,6 +1,6 @@
 variable "ca_certificate_base64" {
   description = "Base64 encoded CA certificate from EKS cluster"
-  type        = "string"
+  type        = string
 }
 
 # ArgoCD Module - GitOps Continuous Delivery
@@ -126,10 +126,6 @@ resource "kubernetes_manifest" "argocd_cm" {
     }
   }
   depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
-
-  lifecycle {
-    ignore_changes = [metadata]
-  }
 }
 
 # ─── ArgoCD RBAC ConfigMap (argocd-rbac-cm) ───
@@ -148,10 +144,6 @@ resource "kubernetes_manifest" "argocd_rbac_cm" {
     }
   }
   depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
-
-  lifecycle {
-    ignore_changes = [metadata]
-  }
 }
 
 # ─── ArgoCD Project ───
