@@ -263,6 +263,31 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
         # checkov:skip=CKV_AWS_288:Resource wildcard required for read-only planning across all project resources; no write access
       },
       {
+        Sid    = "ExplicitVPCDescribeForStateRefresh"
+        Effect = "Allow"
+        Action = [
+          "ec2:DescribeVpcs",
+          "ec2:DescribeSubnets",
+          "ec2:DescribeSecurityGroups",
+          "ec2:DescribeRouteTables",
+          "ec2:DescribeInternetGateways",
+          "ec2:DescribeVpcEndpoints"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ExplicitKMSAliasDescribeForStateRefresh"
+        Effect = "Allow"
+        Action = [
+          "kms:ListAliases",
+          "kms:DescribeKey"
+        ]
+        Resource = [
+          "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:alias/*",
+          "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
+        ]
+      },
+      {
         Sid    = "ReadTerraformState"
         Effect = "Allow"
         Action = [
@@ -377,6 +402,20 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Effect   = "Allow"
         Action   = ["ec2:Describe*"]
         Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+      },
+      {
+        Sid    = "VPCDescribeExisting"
+        Effect   = "Allow"
+        Action   = [
+          "ec2:DescribeVpcs",
+          "ec2:DescribeSubnets",
+          "ec2:DescribeSecurityGroups",
+          "ec2:DescribeRouteTables",
+          "ec2:DescribeInternetGateways",
+          "ec2:DescribeVpcEndpoints",
+          "ec2:DescribeVpcEndpointServices"
+        ]
+        Resource = "*"
       },
       {
         Sid    = "ELBCreate"
@@ -525,7 +564,10 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
           "kms:GetKeyRotationStatus",
           "kms:ListResourceTags"
         ]
-        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
+        Resource = [
+          "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*",
+          "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:alias/*"
+        ]
       }
     ]
   })
@@ -1155,6 +1197,7 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "kms:DescribeKey",
           "kms:ListKeys",
           "kms:GetKeyPolicy",
+          "kms:ListAliases",
           "ssm:GetParameter",
           "ssm:GetParameters",
           "ssm:GetParametersByPath",
@@ -1163,6 +1206,31 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
         Resource = "*"
         # checkov:skip=CKV_AWS_355:Read-only Describe/List actions required for Terraform destroy planning; no write permissions granted
         # checkov:skip=CKV_AWS_288:Resource wildcard required for read-only destroy planning across all project resources; no write access
+      },
+      {
+        Sid    = "ExplicitVPCDescribeForStateRefresh"
+        Effect = "Allow"
+        Action = [
+          "ec2:DescribeVpcs",
+          "ec2:DescribeSubnets",
+          "ec2:DescribeSecurityGroups",
+          "ec2:DescribeRouteTables",
+          "ec2:DescribeInternetGateways",
+          "ec2:DescribeVpcEndpoints"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ExplicitKMSAliasDescribeForStateRefresh"
+        Effect = "Allow"
+        Action = [
+          "kms:ListAliases",
+          "kms:DescribeKey"
+        ]
+        Resource = [
+          "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:alias/*",
+          "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
+        ]
       },
       {
         Sid      = "STSAndIdentity"
