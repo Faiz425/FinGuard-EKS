@@ -369,7 +369,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Sid      = "VPCDescribe"
         Effect   = "Allow"
         Action   = ["ec2:Describe*"]
-        Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+        Resource = "*"
       },
       {
         Sid    = "ELBCreate"
@@ -502,6 +502,19 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
         Effect   = "Allow"
         Action   = ["eks:Describe*", "eks:List*"]
         Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+      },
+      {
+        Sid    = "KMSReadForEKS"
+        Effect = "Allow"
+        Action = [
+          "kms:DescribeKey",
+          "kms:ListAliases",
+          "kms:ListKeys",
+          "kms:GetKeyPolicy",
+          "kms:GetKeyRotationStatus",
+          "kms:ListResourceTags"
+        ]
+        Resource = "*"
       }
     ]
   })
