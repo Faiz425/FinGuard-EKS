@@ -390,7 +390,14 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "ec2:RevokeSecurityGroupEgress",
           "ec2:ModifyVpcEndpoint"
         ]
-        Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+        Resource = [
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:subnet/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:internet-gateway/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:route-table/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:security-group/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc-endpoint/*"
+        ]
         Condition = {
           StringEquals = {
             "aws:ResourceTag/Project" = "finguard"
@@ -475,11 +482,23 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "route53:ListTagsForResource",
           "route53:GetHostedZone",
           "route53:ChangeResourceRecordSets",
-          "route53:ListResourceRecordSets",
+          "route53:ListResourceRecordSets"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "Route53Write"
+        Effect = "Allow"
+        Action = [
           "route53:CreateHostedZone",
           "route53:DeleteHostedZone"
         ]
-        Resource = "*"
+        Resource = "arn:aws:route53:::hostedzone/*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
       }
     ]
   })
