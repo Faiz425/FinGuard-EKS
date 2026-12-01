@@ -69,30 +69,30 @@ provider "helm" {
 
 # ─── VPC Module ───
 module "vpc" {
-  source       = "../../modules/vpc"
-  project_name = "finguard"
-  environment  = "dev"
+  source                         = "../../modules/vpc"
+  project_name                   = "finguard"
+  environment                    = "dev"
+  eks_cluster_public_access_cidrs = ["0.0.0.0/0"]
 }
 
 # ─── EKS Module ───
 module "eks" {
-  source                             = "../../modules/eks"
-  cluster_name                       = "finguard-dev"
-  cluster_version                    = "1.31"
-  vpc_id                             = module.vpc.vpc_id
-  private_subnet_ids                 = module.vpc.private_subnet_ids
-  public_subnet_ids                  = module.vpc.public_subnet_ids
-  security_group_eks_cluster_id      = module.vpc.security_group_eks_cluster_id
-  security_group_eks_nodes_id        = module.vpc.security_group_eks_nodes_id
-  node_capacity_type                 = var.node_capacity_type
-  node_instance_types                = ["t3.medium"]
-  node_min_size                      = 1
-  node_max_size                      = 2
-  node_desired_size                  = 1
-  project_name                       = "finguard"
-  environment                        = "dev"
-  ebs_csi_driver_role_arn            = module.iam.ebs_csi_driver_role_arn
-  github_actions_eks_deploy_role_arn = module.iam.github_actions_eks_deploy_role_arn
+  source                         = "../../modules/eks"
+  cluster_name                   = "finguard-dev"
+  cluster_version                = "1.32"
+  vpc_id                         = module.vpc.vpc_id
+  private_subnet_ids             = module.vpc.private_subnet_ids
+  public_subnet_ids              = module.vpc.public_subnet_ids
+  security_group_eks_cluster_id  = module.vpc.security_group_eks_cluster_id
+  security_group_eks_nodes_id    = module.vpc.security_group_eks_nodes_id
+  cluster_public_access_cidrs    = ["0.0.0.0/0"]
+  node_capacity_type             = var.node_capacity_type
+  node_instance_types            = ["t3.medium"]
+  node_min_size                  = 1
+  node_max_size                  = 2
+  node_desired_size              = 1
+  project_name                   = "finguard"
+  environment                    = "dev"
 }
 
 # ─── IAM Module (IRSA roles) ───
