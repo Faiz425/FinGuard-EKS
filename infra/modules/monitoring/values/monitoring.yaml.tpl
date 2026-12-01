@@ -20,11 +20,10 @@ prometheus:
         cpu: ${prometheus_limits_cpu}
         memory: ${prometheus_limits_memory}
     image:
-      repository: quay.io/prometheus/prometheus
+      repository: prometheus/prometheus
       tag: v2.53.2
       pullPolicy: IfNotPresent
-  # Storage configuration
-  ${is_dev ? "prometheusSpec:\n    storageSpec:\n      emptyDir: {}" : "prometheusSpec:\n    storageSpec:\n      volumeClaimTemplate:\n        spec:\n          resources:\n            requests:\n              storage: ${storage_size}\n          storageClassName: ${storage_class_name}"}
+    ${is_dev ? "storageSpec:\n      emptyDir: {}" : "storageSpec:\n      volumeClaimTemplate:\n        spec:\n          resources:\n            requests:\n              storage: ${storage_size}\n          storageClassName: ${storage_class_name}"}
 
 # Disable control-plane components
 kubeApiServer:
@@ -46,7 +45,7 @@ grafana:
   enabled: true
   adminPassword: ${grafana_admin_password}
   image:
-    repository: docker.io/grafana/grafana
+    repository: grafana/grafana
     tag: 10.4.1
     pullPolicy: IfNotPresent
   sidecar:
@@ -75,9 +74,10 @@ prometheusOperator:
     patch:
       enabled: false
   image:
-    repository: quay.io/prometheus-operator/prometheus-operator
+    repository: prometheus-operator/prometheus-operator
     tag: v0.74.0
     pullPolicy: IfNotPresent
+  kubeletEndpointsEnabled: false
 
 alertmanager:
   enabled: false
@@ -85,7 +85,7 @@ alertmanager:
 nodeExporter:
   enabled: true
   image:
-    repository: quay.io/prometheus/node-exporter
+    repository: prometheus/node-exporter
     tag: v1.8.1
     pullPolicy: IfNotPresent
   resources:
@@ -106,7 +106,7 @@ nodeExporter:
 kubeStateMetrics:
   enabled: true
   image:
-    repository: docker.io/kube-state-metrics/kube-state-metrics
+    repository: kube-state-metrics/kube-state-metrics
     tag: v2.10.1
     pullPolicy: IfNotPresent
   resources:

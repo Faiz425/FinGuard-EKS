@@ -77,7 +77,7 @@ prometheusOperator:
     patch:
       enabled: false
   image:
-    repository: quay.io/prometheus-operator/prometheus-operator
+    repository: prometheus-operator/prometheus-operator
     tag: v0.74.0
     pullPolicy: IfNotPresent
 
