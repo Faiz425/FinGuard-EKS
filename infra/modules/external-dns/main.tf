@@ -73,9 +73,10 @@ resource "kubernetes_service_account" "external_dns" {
 }
 
 # ─── ExternalDNS Helm Release ───
+# Using official kubernetes-sigs/external-dns chart (more reliable than Bitnami)
 resource "helm_release" "external_dns" {
   name       = "external-dns"
-  repository = "https://charts.bitnami.com/bitnami"
+  repository = "https://kubernetes-sigs.github.io/external-dns/"
   chart      = "external-dns"
   version    = var.chart_version
   namespace  = var.namespace
@@ -160,14 +161,15 @@ resource "helm_release" "external_dns" {
     value = "50Mi"
   }
 
-  # Use official public images (Docker Hub / Bitnami)
+  # Use official public images (registry.k8s.io)
+  # Let chart use default tag matching the chart version
   set {
-    name  = "image.repository"
-    value = "docker.io/bitnami/external-dns"
+    name  = "image.registry"
+    value = "registry.k8s.io"
   }
   set {
-    name  = "image.tag"
-    value = "0.15.0"
+    name  = "image.repository"
+    value = "external-dns/external-dns"
   }
 
   depends_on = [kubernetes_namespace.external_dns, kubernetes_service_account.external_dns]

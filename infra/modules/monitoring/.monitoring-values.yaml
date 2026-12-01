@@ -42,7 +42,7 @@ coreDns:
 
 grafana:
   enabled: true
-  adminPassword: dummy_password_for_plan
+  adminPassword: admin123
   image:
     repository: docker.io/grafana/grafana
     tag: 10.4.1

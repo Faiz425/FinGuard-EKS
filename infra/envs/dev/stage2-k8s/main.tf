@@ -162,7 +162,7 @@ module "external_dns" {
   project_name           = "finguard"
   environment            = "dev"
   namespace              = "external-dns"
-  chart_version          = "9.0.3"
+  chart_version          = "1.15.0"
   # Use private hosted zone for dev (no public domain cost)
   domain_filter = "finguard.local"
   txt_owner_id  = "finguard-dev"
