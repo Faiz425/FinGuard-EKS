@@ -465,6 +465,21 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Effect   = "Allow"
         Action   = ["elasticloadbalancing:Describe*"]
         Resource = "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+      },
+      {
+        Sid    = "Route53Manage"
+        Effect = "Allow"
+        Action = [
+          "route53:ListHostedZones",
+          "route53:ListHostedZonesByName",
+          "route53:ListTagsForResource",
+          "route53:GetHostedZone",
+          "route53:ChangeResourceRecordSets",
+          "route53:ListResourceRecordSets",
+          "route53:CreateHostedZone",
+          "route53:DeleteHostedZone"
+        ]
+        Resource = "*"
       }
     ]
   })
