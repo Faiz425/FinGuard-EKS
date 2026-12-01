@@ -80,13 +80,13 @@ resource "helm_release" "cert_manager" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  # Increased timeout to 30 minutes for CRD installation and webhook readiness
-  # Context deadline exceeded errors often happen when webhooks take too long to become ready
-  timeout       = 1800
+  # Reduced timeout: 10 minutes (600s) with atomic rollback on failure
+  # CertManager CRDs + webhook typically ready in <5 min on dev clusters
+  timeout       = 600
   wait_for_jobs = true
-  # Preserve resources on failure for debugging
-  cleanup_on_fail = false
-  atomic          = false
+  # Atomic: on failure, roll back immediately instead of leaving partial state
+  atomic          = true
+  cleanup_on_fail = true
   reuse_values    = true
   skip_crds       = false # CertManager requires CRDs
   force_update    = false

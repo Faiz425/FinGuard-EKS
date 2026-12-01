@@ -24,11 +24,14 @@ resource "helm_release" "nginx_ingress" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout                    = 1200
-  wait_for_jobs              = true
-  cleanup_on_fail            = false
+  # Reduced timeout: 5 minutes (300s) with atomic rollback
+  # NGINX ingress controller is a single deployment, typically ready in <2 min
+  timeout       = 300
+  wait_for_jobs = true
+  # Atomic: on failure, roll back immediately instead of leaving partial state
+  atomic                     = true
+  cleanup_on_fail            = true
   force_update               = true
-  atomic                     = false
   disable_openapi_validation = true
 
   # Controller configuration

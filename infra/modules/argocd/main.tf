@@ -79,10 +79,13 @@ resource "helm_release" "argocd" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  timeout         = 1200
-  wait_for_jobs   = true
-  cleanup_on_fail = false
-  atomic          = false
+  # Reduced timeout: 10 minutes (600s) with atomic rollback on failure
+  # ArgoCD core components (server, repo-server, dex, redis) typically ready in <5 min
+  timeout       = 600
+  wait_for_jobs = true
+  # Atomic: on failure, roll back immediately instead of leaving partial state
+  atomic          = true
+  cleanup_on_fail = true
   reuse_values    = true
   reset_values    = false
 
