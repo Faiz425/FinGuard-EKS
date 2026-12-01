@@ -422,7 +422,15 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "ec2:DescribeVpcEndpoints",
           "ec2:DescribeVpcEndpointServices"
         ]
-        Resource = "*"
+        Resource = [
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:subnet/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:security-group/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:route-table/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:internet-gateway/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc-endpoint/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc-endpoint-service/*"
+        ]
       },
       {
         Sid    = "ELBCreate"
@@ -460,7 +468,11 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "elasticloadbalancing:AddTags",
           "elasticloadbalancing:RemoveTags"
         ]
-        Resource = "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+        Resource = [
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:loadbalancer/*",
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:targetgroup/*",
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:listener/*"
+        ]
         Condition = {
           StringEquals = {
             "aws:ResourceTag/Project" = "finguard"
@@ -471,7 +483,11 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         Sid      = "ELBDescribe"
         Effect   = "Allow"
         Action   = ["elasticloadbalancing:Describe*"]
-        Resource = "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+        Resource = [
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:loadbalancer/*",
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:targetgroup/*",
+          "arn:aws:elasticloadbalancing:eu-west-2:${data.aws_caller_identity.current.account_id}:listener/*"
+        ]
       },
       {
         Sid    = "Route53Manage"
@@ -484,7 +500,9 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "route53:ChangeResourceRecordSets",
           "route53:ListResourceRecordSets"
         ]
-        Resource = "*"
+        Resource = [
+          "arn:aws:route53:::hostedzone/*"
+        ]
       },
       {
         Sid    = "Route53Write"
