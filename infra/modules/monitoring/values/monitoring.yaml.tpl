@@ -1,3 +1,7 @@
+# Disable global registry prefix to avoid double-prefixing image URLs
+global:
+  registry: ""
+
 # ServiceAccount configuration - use pre-created IRSA accounts
 prometheus:
   serviceAccount:

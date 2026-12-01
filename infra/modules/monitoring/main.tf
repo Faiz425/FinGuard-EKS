@@ -169,9 +169,9 @@ resource "helm_release" "kube_prometheus_stack" {
   wait_for_jobs   = true
   atomic          = false
   cleanup_on_fail = false
-  reuse_values    = true
+  reuse_values    = false
   skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
-  force_update    = false
+  force_update    = true
 
   # Use values file to avoid Helm --set parsing issues
   values = [local_file.monitoring_values.content]
