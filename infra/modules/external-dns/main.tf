@@ -1,3 +1,8 @@
+variable "ca_certificate_base64" {
+  description = "Base64 encoded CA certificate from EKS cluster"
+  type        = "string"
+}
+
 # ExternalDNS Module - DNS Automation with Route 53
 # Usage: module "external_dns" { source = "../../modules/external-dns" ... }
 
@@ -29,7 +34,7 @@ locals {
 # ─── Providers (configured for EKS cluster) ───
 provider "kubernetes" {
   host                   = var.cluster_endpoint
-  cluster_ca_certificate = file("${path.module}/ca.b64")
+  cluster_ca_certificate = var.ca_certificate_base64
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"
@@ -41,7 +46,7 @@ provider "kubernetes" {
 provider "helm" {
   kubernetes {
     host                   = var.cluster_endpoint
-    cluster_ca_certificate = file("${path.module}/ca.b64")
+    cluster_ca_certificate = var.ca_certificate_base64
 
     exec {
       api_version = "client.authentication.k8s.io/v1beta1"

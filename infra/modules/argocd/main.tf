@@ -1,3 +1,8 @@
+variable "ca_certificate_base64" {
+  description = "Base64 encoded CA certificate from EKS cluster"
+  type        = "string"
+}
+
 # ArgoCD Module - GitOps Continuous Delivery
 # Usage: module "argocd" { source = "../../modules/argocd" ... }
 
@@ -33,7 +38,7 @@ locals {
 # ─── Providers (configured for EKS cluster) ───
 provider "kubernetes" {
   host                   = var.cluster_endpoint
-  cluster_ca_certificate = file("${path.module}/ca.b64")
+  cluster_ca_certificate = var.ca_certificate_base64
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"
@@ -45,7 +50,7 @@ provider "kubernetes" {
 provider "helm" {
   kubernetes {
     host                   = var.cluster_endpoint
-    cluster_ca_certificate = file("${path.module}/ca.b64")
+    cluster_ca_certificate = var.ca_certificate_base64
 
     exec {
       api_version = "client.authentication.k8s.io/v1beta1"
@@ -106,6 +111,7 @@ resource "time_sleep" "wait_for_argocd_crds" {
 
 # ─── ArgoCD ConfigMap (argocd-cm) ───
 resource "kubernetes_manifest" "argocd_cm" {
+  count = 0
   manifest = {
     apiVersion = "v1"
     kind       = "ConfigMap"
@@ -120,10 +126,15 @@ resource "kubernetes_manifest" "argocd_cm" {
     }
   }
   depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
+
+  lifecycle {
+    ignore_changes = [metadata]
+  }
 }
 
 # ─── ArgoCD RBAC ConfigMap (argocd-rbac-cm) ───
 resource "kubernetes_manifest" "argocd_rbac_cm" {
+  count = 0
   manifest = {
     apiVersion = "v1"
     kind       = "ConfigMap"
@@ -137,6 +148,10 @@ resource "kubernetes_manifest" "argocd_rbac_cm" {
     }
   }
   depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
+
+  lifecycle {
+    ignore_changes = [metadata]
+  }
 }
 
 # ─── ArgoCD Project ───
