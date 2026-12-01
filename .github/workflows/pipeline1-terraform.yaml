@@ -641,7 +641,7 @@ jobs:
   tf-apply-stage2:
     name: Terraform Apply (Stage 2 - K8s)
     runs-on: self-hosted
-    timeout-minutes: 30
+    timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
     environment: ${{ inputs.environment || 'dev' }}
