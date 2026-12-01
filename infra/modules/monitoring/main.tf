@@ -163,13 +163,12 @@ resource "helm_release" "kube_prometheus_stack" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  # Reduced timeout: 10 minutes (600s) with atomic rollback on failure
-  # This is sufficient for dev: CRDs + operator + core pods. Avoids 30-min hangs.
-  timeout       = 600
+  # Increased timeout: 30 minutes (1800s) with NO atomic rollback
+  # kube-prometheus-stack is heavy; disable atomic to preserve resources on failure for debugging
+  timeout       = 1800
   wait_for_jobs = true
-  # Atomic: on failure, roll back immediately instead of leaving partial state
-  atomic          = true
-  cleanup_on_fail = true
+  atomic          = false
+  cleanup_on_fail = false
   reuse_values    = true
   skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
   force_update    = false

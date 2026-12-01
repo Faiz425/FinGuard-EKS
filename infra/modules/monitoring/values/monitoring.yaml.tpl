@@ -1,3 +1,7 @@
+# Disable global registry prefix to avoid double-prefixing image URLs
+global:
+  registry: ""
+
 # ServiceAccount configuration - use pre-created IRSA accounts
 prometheus:
   serviceAccount:
@@ -16,7 +20,7 @@ prometheus:
         cpu: ${prometheus_limits_cpu}
         memory: ${prometheus_limits_memory}
     image:
-      repository: quay.io/prometheus/prometheus
+      repository: prometheus/prometheus
       tag: v2.53.2
       pullPolicy: IfNotPresent
   # Storage configuration
@@ -42,7 +46,7 @@ grafana:
   enabled: true
   adminPassword: ${grafana_admin_password}
   image:
-    repository: docker.io/grafana/grafana
+    repository: grafana/grafana
     tag: 10.4.1
     pullPolicy: IfNotPresent
   sidecar:
@@ -71,7 +75,8 @@ prometheusOperator:
     patch:
       enabled: false
   image:
-    repository: quay.io/prometheus-operator/prometheus-operator
+    registry: ""
+    repository: prometheus-operator/prometheus-operator
     tag: v0.74.0
     pullPolicy: IfNotPresent
 
@@ -81,7 +86,8 @@ alertmanager:
 nodeExporter:
   enabled: true
   image:
-    repository: quay.io/prometheus/node-exporter
+    registry: ""
+    repository: prometheus/node-exporter
     tag: v1.8.1
     pullPolicy: IfNotPresent
   resources:
@@ -102,7 +108,8 @@ nodeExporter:
 kubeStateMetrics:
   enabled: true
   image:
-    repository: docker.io/kube-state-metrics/kube-state-metrics
+    registry: ""
+    repository: kube-state-metrics/kube-state-metrics
     tag: v2.10.1
     pullPolicy: IfNotPresent
   resources:

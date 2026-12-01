@@ -227,6 +227,7 @@ jobs:
     outputs:
       plan_file: ${{ steps.plan.outputs.plan_file }}
       has_changes: ${{ steps.plan.outputs.has_changes }}
+      run_id: ${{ github.run_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -360,35 +361,23 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init
 
-      - name: Terraform Plan (stage1-aws) - Fresh plan before apply
-        id: plan
-        working-directory: ${{ env.STAGE1_DIR }}
-        env:
-          TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
-        shell: bash
-        run: |
-          set +e
-          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color
-          PLAN_EXIT=$?
-          set -e
-
-          case "$PLAN_EXIT" in
-            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
-            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::Terraform plan failed with exit code $PLAN_EXIT"; exit "$PLAN_EXIT" ;;
-          esac
+      - name: Download Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-stage1-${{ env.TF_ENV }}-${{ needs.tf-plan-stage1.outputs.run_id }}
+          path: ${{ env.STAGE1_DIR }}
 
       - name: Terraform Apply (stage1-aws)
-        if: steps.plan.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE1_DIR }}
-        run: terraform apply -lock-timeout=5m tfplan
-
-      - name: No changes to apply
-        if: steps.plan.outputs.has_changes == 'false'
-        run: echo "No changes to apply"
+        run: |
+          if [ -f tfplan ]; then
+            terraform apply -lock-timeout=5m tfplan
+          else
+            echo "::error::Plan artifact not found"
+            exit 1
+          fi
 
       - name: Verify Deployment
-        if: steps.plan.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform output
 

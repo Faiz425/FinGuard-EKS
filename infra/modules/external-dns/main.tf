@@ -81,13 +81,12 @@ resource "helm_release" "external_dns" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  # Timeout: 10 minutes (600s) with atomic rollback
-  # ExternalDNS chart from official repo can take longer to pull
-  timeout       = 600
+  # Increased timeout: 20 minutes (1200s) with NO atomic rollback
+  # Disable atomic to preserve resources on failure for debugging
+  timeout       = 1200
   wait_for_jobs = true
-  # Atomic: on failure, roll back immediately instead of leaving partial state
-  atomic          = true
-  cleanup_on_fail = true
+  atomic          = false
+  cleanup_on_fail = false
   reuse_values    = true
 
   # Use pre-created ServiceAccount with IRSA
@@ -165,14 +164,11 @@ resource "helm_release" "external_dns" {
   }
 
   # Use official public images (registry.k8s.io)
-  # Explicitly set image tag with 'v' prefix (chart expects v0.15.0 format)
-  set {
-    name  = "image.registry"
-    value = "registry.k8s.io"
-  }
+  # Chart uses image.repository (not separate registry field)
+  # Full path: registry.k8s.io/external-dns/external-dns
   set {
     name  = "image.repository"
-    value = "external-dns/external-dns"
+    value = "registry.k8s.io/external-dns/external-dns"
   }
   set {
     name  = "image.tag"
