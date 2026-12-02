@@ -254,6 +254,13 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - name: Select Git for Windows Bash
+        shell: powershell
+        run: |
+          $gitBin = Join-Path $env:ProgramFiles 'Git\bin'
+          if (-not (Test-Path (Join-Path $gitBin 'bash.exe'))) { throw 'Git for Windows Bash is required on this runner.' }
+          $gitBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -268,7 +275,9 @@ jobs:
 
       - name: Update kubeconfig
         run: |
-          aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
+          export KUBECONFIG="$RUNNER_TEMP/finguard-kubeconfig"
+          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+          printf 'KUBECONFIG=%s\n' "$KUBECONFIG" >> "$GITHUB_ENV"
 
       - name: Verify cluster connectivity
         run: |
@@ -287,7 +296,7 @@ jobs:
         run: |
           kubectl get crd applications.argoproj.io
           for i in {1..36}; do
-            status=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}/{.status.sync.revision}')
+            status=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}/{.status.sync.revision}' 2>/dev/null || true)
             image=$(kubectl get deployment finguard -n "$K8S_NAMESPACE" -o jsonpath='{.spec.template.spec.containers[?(@.name=="finguard")].image}' 2>/dev/null || true)
             if [[ "$status" == Synced/Healthy/* && "$image" == "$EXPECTED_IMAGE" ]]; then
               kubectl rollout status deployment/finguard -n "$K8S_NAMESPACE" --timeout=120s
