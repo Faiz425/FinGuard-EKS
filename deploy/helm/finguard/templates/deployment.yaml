@@ -5,10 +5,6 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "finguard.labels" . | nindent 4 }}
-  # Checkov skip: Release pipeline uses a digest
-  # Trivy scans image for HIGH/CRITICAL vulns before deploy
-  annotations:
-    checkov.io/skip-43: "CKV_K8S_43: Release pipeline deploys the Trivy-scanned manifest by digest"
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
@@ -20,9 +16,6 @@ spec:
         {{- range $key, $value := .Values.podAnnotations }}
         {{ $key }}: {{ $value | quote }}
         {{- end }}
-        # Checkov skip: Release pipeline uses a digest
-        # Trivy scans image for HIGH/CRITICAL vulns before deploy
-        checkov.io/skip-43: "CKV_K8S_43: Release pipeline deploys the Trivy-scanned manifest by digest"
       labels:
         {{- include "finguard.selectorLabels" . | nindent 8 }}
     spec:

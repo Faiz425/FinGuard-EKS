@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - '.checkov.yaml'
+      - '.trivyignore'
       - 'deploy/helm/finguard/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
   pull_request:
     branches: [main]
     paths:
       - 'app/**'
+      - '.checkov.yaml'
+      - '.trivyignore'
       - 'deploy/helm/finguard/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
   workflow_dispatch:
