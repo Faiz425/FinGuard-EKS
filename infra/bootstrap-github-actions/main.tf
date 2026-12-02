@@ -405,32 +405,29 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
         }
       },
       {
-        Sid      = "VPCDescribe"
-        Effect   = "Allow"
-        Action   = ["ec2:Describe*"]
-        Resource = "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
-      },
-      {
-        Sid    = "VPCDescribeExisting"
+        Sid    = "VPCDescribe"
         Effect = "Allow"
         Action = [
-          "ec2:DescribeVpcs",
-          "ec2:DescribeSubnets",
-          "ec2:DescribeSecurityGroups",
-          "ec2:DescribeRouteTables",
+          "ec2:DescribeAvailabilityZones",
           "ec2:DescribeInternetGateways",
+          "ec2:DescribeNatGateways",
+          "ec2:DescribeNetworkInterfaces",
+          "ec2:DescribeRouteTables",
+          "ec2:DescribeSecurityGroupRules",
+          "ec2:DescribeSecurityGroups",
+          "ec2:DescribeSubnets",
+          "ec2:DescribeTags",
+          "ec2:DescribeVpcAttribute",
+          "ec2:DescribeVpcEndpointServices",
           "ec2:DescribeVpcEndpoints",
-          "ec2:DescribeVpcEndpointServices"
+          "ec2:DescribeVpcs"
         ]
-        Resource = [
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc/*",
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:subnet/*",
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:security-group/*",
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:route-table/*",
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:internet-gateway/*",
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc-endpoint/*",
-          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc-endpoint-service/*"
-        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion" = "eu-west-2"
+          }
+        }
       },
       {
         Sid    = "ELBCreate"
@@ -610,8 +607,6 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
         Effect = "Allow"
         Action = [
           "kms:DescribeKey",
-          "kms:ListAliases",
-          "kms:ListKeys",
           "kms:GetKeyPolicy",
           "kms:GetKeyRotationStatus",
           "kms:ListResourceTags"
@@ -620,6 +615,17 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
           "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*",
           "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:alias/*"
         ]
+      },
+      {
+        Sid      = "KMSListForEKS"
+        Effect   = "Allow"
+        Action   = ["kms:ListAliases", "kms:ListKeys"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion" = "eu-west-2"
+          }
+        }
       }
     ]
   })

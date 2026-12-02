@@ -279,13 +279,7 @@ jobs:
           printf 'KUBECONFIG=%s\n' "$KUBECONFIG" >> "$GITHUB_ENV"
 
       - name: Verify cluster connectivity
-        run: |
-          echo "Verifying Kubernetes cluster connectivity..."
-          if ! kubectl cluster-info --request-timeout=10s; then
-            echo "::error::Failed to connect to EKS cluster. Check AWS credentials and cluster endpoint."
-            exit 1
-          fi
-          echo "✅ Cluster connectivity verified"
+        run: kubectl version --request-timeout=15s
 
       - name: Verify Argo CD revision and deployment image
         shell: bash
@@ -293,12 +287,13 @@ jobs:
           EXPECTED_IMAGE: ${{ env.ECR_REGISTRY }}/finguard-dev-app@${{ needs.docker-build-push.outputs.image_digest }}
           EXPECTED_REVISION: ${{ needs.gitops-update.outputs.revision }}
         run: |
-          kubectl get crd applications.argoproj.io
           for i in {1..36}; do
             status=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}/{.status.sync.revision}' 2>/dev/null || true)
             image=$(kubectl get deployment finguard -n "$K8S_NAMESPACE" -o jsonpath='{.spec.template.spec.containers[?(@.name=="finguard")].image}' 2>/dev/null || true)
             if [[ "$status" == Synced/Healthy/* && "$image" == "$EXPECTED_IMAGE" ]]; then
               kubectl rollout status deployment/finguard -n "$K8S_NAMESPACE" --timeout=120s
+              health=$(MSYS_NO_PATHCONV=1 kubectl get --raw "/api/v1/namespaces/$K8S_NAMESPACE/services/http:finguard:80/proxy/health" --request-timeout=15s)
+              echo "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'
               echo "Verified image $image from GitOps release $EXPECTED_REVISION at synced revision ${status##*/}"
               kubectl get ingress -n "$K8S_NAMESPACE"
               exit 0
