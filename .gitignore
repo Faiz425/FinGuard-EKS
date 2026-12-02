@@ -33,3 +33,4 @@ Thumbs.db
 **/tfplan*
 **/terraform.tfvars
 infra/bootstrap-github-actions/bootstrap-state-backup.json
+infra/envs-dev/**/stage1.tfvars
