@@ -1,7 +1,3 @@
-variable "ca_certificate_base64" {
-  description = "Base64 encoded CA certificate from EKS cluster"
-  type        = string
-}
 
 # ArgoCD Module - GitOps Continuous Delivery
 # Usage: module "argocd" { source = "../../modules/argocd" ... }

@@ -47,3 +47,4 @@ variable "repo_path" {
   type        = string
   default     = "deploy/argocd/applications"
 }
+

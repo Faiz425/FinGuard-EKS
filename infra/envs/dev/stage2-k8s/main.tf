@@ -149,6 +149,8 @@ module "cert_manager" {
   cluster_endpoint       = var.cluster_endpoint
   ca_certificate_base64  = var.ca_certificate_base64
   cert_manager_role_arn  = var.cert_manager_role_arn
+  prometheus_role_arn    = var.prometheus_role_arn
+  grafana_role_arn       = var.grafana_role_arn
   project_name           = "finguard"
   environment            = "dev"
   namespace              = "cert-manager"

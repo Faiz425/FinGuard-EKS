@@ -1,7 +1,3 @@
-variable "ca_certificate_base64" {
-  description = "Base64 encoded CA certificate from EKS cluster"
-  type        = string
-}
 
 # Monitoring Module - kube-prometheus-stack (Prometheus, Grafana, AlertManager, Node Exporter, Kube State Metrics)
 # Usage: module "monitoring" { source = "../../modules/monitoring" ... }

@@ -1,7 +1,3 @@
-variable "ca_certificate_base64" {
-  description = "Base64 encoded CA certificate from EKS cluster"
-  type        = string
-}
 
 # ExternalDNS Module - DNS Automation with Route 53
 # Usage: module "external_dns" { source = "../../modules/external-dns" ... }
