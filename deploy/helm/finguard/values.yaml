@@ -12,7 +12,7 @@ replicaCount: 2
 
 image:
   repository: finguard-dev-app
-  digest: "sha256:20286758d36d0a6e187596ae3752b6fdb54841faf68aca53555be33e0ad8eac6"
+  digest: "sha256:8fd6fff16deff51c43cbd29d973e48229cc8d94beb973ae16b7cc14203929846"
   pullPolicy: Always
   # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
   # CI/CD pipeline will override with git SHA at deploy time.
