@@ -1,5 +1,5 @@
-variable "cluster_certificate_authority_data" {
-  description = "Base64-encoded EKS cluster CA certificate authority data (DER format, from Stage 1)"
+variable "ca_certificate_base64" {
+  description = "Base64-encoded EKS cluster CA certificate (DER format, from Stage 1)"
   type        = string
 }
 
