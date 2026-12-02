@@ -147,7 +147,6 @@ module "cert_manager" {
   source                 = "../../../modules/cert-manager"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_certificate_authority_data = var.cluster_certificate_authority_data
   ca_certificate_base64  = var.ca_certificate_base64
   cert_manager_role_arn  = var.cert_manager_role_arn
   project_name           = "finguard"
@@ -161,7 +160,6 @@ module "external_dns" {
   source                 = "../../../modules/external-dns"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_certificate_authority_data = var.cluster_certificate_authority_data
   ca_certificate_base64  = var.ca_certificate_base64
   external_dns_role_arn  = var.external_dns_role_arn
   vpc_id                 = var.vpc_id
@@ -179,7 +177,6 @@ module "argocd" {
   source                 = "../../../modules/argocd"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_certificate_authority_data = var.cluster_certificate_authority_data
   ca_certificate_base64  = var.ca_certificate_base64
   project_name           = "finguard"
   environment            = "dev"
@@ -195,7 +192,6 @@ module "monitoring" {
   source                 = "../../../modules/monitoring"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_certificate_authority_data = var.cluster_certificate_authority_data
   ca_certificate_base64  = var.ca_certificate_base64
   prometheus_role_arn    = var.prometheus_role_arn
   grafana_role_arn       = var.grafana_role_arn

@@ -13,8 +13,13 @@ variable "cluster_endpoint" {
   type        = string
 }
 
-variable "ca_certificate_base64" {
-  description = "Base64 encoded EKS cluster CA certificate (alternate naming)"
+variable "prometheus_role_arn" {
+  description = "IRSA role ARN for Prometheus (from IAM module)"
+  type        = string
+}
+
+variable "grafana_role_arn" {
+  description = "IRSA role ARN for Grafana (from IAM module)"
   type        = string
 }
 
