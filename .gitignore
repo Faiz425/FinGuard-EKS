@@ -34,3 +34,5 @@ Thumbs.db
 **/terraform.tfvars
 infra/bootstrap-github-actions/bootstrap-state-backup.json
 infra/envs-dev/**/stage1.tfvars
+# GitHub Actions Runner - preserved on disk but not tracked by git
+actions-runner/
