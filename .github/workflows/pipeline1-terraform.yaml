@@ -471,9 +471,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    outputs:
-      plan_file: ${{ steps.plan.outputs.plan_file }}
-      has_changes: ${{ steps.plan.outputs.has_changes }}
     steps:
       - name: Select Git for Windows Bash
         shell: cmd
@@ -484,10 +481,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure AWS Credentials (OIDC)
+      # Helm refresh needs to read release Secrets in the protected dev environment.
+      - name: Configure Stage 2 AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-plan
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 

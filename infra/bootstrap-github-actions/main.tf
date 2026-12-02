@@ -412,6 +412,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "ec2:DescribeInternetGateways",
           "ec2:DescribeNatGateways",
           "ec2:DescribeNetworkInterfaces",
+          "ec2:DescribePrefixLists",
           "ec2:DescribeRouteTables",
           "ec2:DescribeSecurityGroupRules",
           "ec2:DescribeSecurityGroups",
@@ -1030,6 +1031,7 @@ resource "aws_iam_role_policy" "github_actions_tf_apply_eks_oidc" {
         Effect = "Allow"
         Action = [
           "iam:CreateOpenIDConnectProvider",
+          "iam:GetOpenIDConnectProvider",
           "iam:TagOpenIDConnectProvider"
         ]
         Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/oidc.eks.eu-west-2.amazonaws.com/id/*"
