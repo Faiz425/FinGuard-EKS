@@ -11,7 +11,7 @@ global:
 replicaCount: 2
 
 image:
-  repository: finguard/app
+  repository: finguard-dev-app
   pullPolicy: Always
   # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
   # CI/CD pipeline will override with git SHA at deploy time.
@@ -34,7 +34,6 @@ ingress:
   className: "nginx"
   annotations:
     kubernetes.io/ingress.class: nginx
-    nginx.ingress.kubernetes.io/rewrite-target: /
     nginx.ingress.kubernetes.io/health-check-path: "/health"
     cert-manager.io/cluster-issuer: "ca-issuer"  # Self-signed CA issuer
   hosts:

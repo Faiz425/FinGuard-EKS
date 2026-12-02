@@ -19,10 +19,6 @@ prometheus:
       limits:
         cpu: ${prometheus_limits_cpu}
         memory: ${prometheus_limits_memory}
-    image:
-      repository: prometheus/prometheus
-      tag: v2.53.2
-      pullPolicy: IfNotPresent
     ${is_dev ? "storageSpec:\n      emptyDir: {}" : "storageSpec:\n      volumeClaimTemplate:\n        spec:\n          resources:\n            requests:\n              storage: ${storage_size}\n          storageClassName: ${storage_class_name}"}
 
 # Disable control-plane components
@@ -33,7 +29,7 @@ kubeControllerManager:
 kubeScheduler:
   enabled: false
 kubelet:
-  enabled: false
+  enabled: true
 kubeProxy:
   enabled: false
 kubeEtcd:
@@ -43,11 +39,7 @@ coreDns:
 
 grafana:
   enabled: true
-  adminPassword: ${grafana_admin_password}
-  image:
-    repository: grafana/grafana
-    tag: 10.4.1
-    pullPolicy: IfNotPresent
+  adminPassword: ${jsonencode(grafana_admin_password)}
   sidecar:
     dashboards:
       enabled: true
@@ -73,21 +65,13 @@ prometheusOperator:
     enabled: false
     patch:
       enabled: false
-  image:
-    repository: prometheus-operator/prometheus-operator
-    tag: v0.74.0
-    pullPolicy: IfNotPresent
-  kubeletEndpointsEnabled: false
 
 alertmanager:
   enabled: false
 
 nodeExporter:
   enabled: true
-  image:
-    repository: prometheus/node-exporter
-    tag: v1.8.1
-    pullPolicy: IfNotPresent
+prometheus-node-exporter:
   resources:
     requests:
       cpu: ${nodeexporter_requests_cpu}
@@ -105,10 +89,7 @@ nodeExporter:
 
 kubeStateMetrics:
   enabled: true
-  image:
-    repository: kube-state-metrics/kube-state-metrics
-    tag: v2.10.1
-    pullPolicy: IfNotPresent
+kube-state-metrics:
   resources:
     requests:
       cpu: ${ksmetrics_requests_cpu}

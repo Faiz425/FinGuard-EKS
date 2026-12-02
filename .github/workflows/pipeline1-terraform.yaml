@@ -411,7 +411,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -421,7 +421,7 @@ jobs:
         working-directory: ${{ env.STAGE2_DIR }}
         run: |
           terraform destroy -auto-approve -lock-timeout=5m \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
 
   tf-destroy-stage1:
     name: Terraform Destroy (Stage 1 - AWS)
@@ -541,7 +541,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -554,7 +554,7 @@ jobs:
         run: |
           set +e
           terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
           PLAN_EXIT=$?
           set -e
 
@@ -603,7 +603,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -632,7 +632,7 @@ jobs:
             -target=module.monitoring.kubernetes_service_account.grafana \
             -target=module.monitoring.kubernetes_service_account.node_exporter \
             -target=module.monitoring.kubernetes_service_account.kube_state_metrics \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Verify Bootstrap
         working-directory: ${{ env.STAGE2_DIR }}
@@ -668,7 +668,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -681,7 +681,7 @@ jobs:
         run: |
           set +e
           terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
           PLAN_EXIT=$?
           set -e
 
