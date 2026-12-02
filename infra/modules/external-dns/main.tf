@@ -34,7 +34,7 @@ locals {
 # ─── Providers (configured for EKS cluster) ───
 provider "kubernetes" {
   host                   = var.cluster_endpoint
-  cluster_ca_certificate = var.ca_certificate_base64
+  cluster_ca_certificate = base64decode(var.ca_certificate_base64)
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"

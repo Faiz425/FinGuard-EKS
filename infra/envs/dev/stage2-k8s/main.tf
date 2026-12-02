@@ -105,7 +105,7 @@ variable "grafana_admin_password" {
 # ─── Kubernetes provider (configured from Stage 1 outputs) ───
 provider "kubernetes" {
   host                   = var.cluster_endpoint
-  cluster_ca_certificate = var.cluster_certificate_authority_data
+  cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"
@@ -118,7 +118,7 @@ provider "kubernetes" {
 provider "helm" {
   kubernetes {
     host                   = var.cluster_endpoint
-    cluster_ca_certificate = var.cluster_certificate_authority_data
+    cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
 
     exec {
       api_version = "client.authentication.k8s.io/v1beta1"
@@ -143,7 +143,7 @@ module "cert_manager" {
   source                 = "../../../modules/cert-manager"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_ca_certificate = var.cluster_certificate_authority_data
+  cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
   cert_manager_role_arn  = var.cert_manager_role_arn
   project_name           = "finguard"
   environment            = "dev"
@@ -156,7 +156,7 @@ module "external_dns" {
   source                 = "../../../modules/external-dns"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_ca_certificate = var.cluster_certificate_authority_data
+  cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
   ca_certificate_base64  = var.cluster_certificate_authority_data
   external_dns_role_arn  = var.external_dns_role_arn
   vpc_id                 = var.vpc_id
@@ -174,7 +174,7 @@ module "argocd" {
   source                 = "../../../modules/argocd"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_ca_certificate = var.cluster_certificate_authority_data
+  cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
   ca_certificate_base64  = var.cluster_certificate_authority_data
   project_name           = "finguard"
   environment            = "dev"
@@ -190,7 +190,7 @@ module "monitoring" {
   source                 = "../../../modules/monitoring"
   cluster_name           = var.cluster_name
   cluster_endpoint       = var.cluster_endpoint
-  cluster_ca_certificate = var.cluster_certificate_authority_data
+  cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
   ca_certificate_base64  = var.cluster_certificate_authority_data
   prometheus_role_arn    = var.prometheus_role_arn
   grafana_role_arn       = var.grafana_role_arn
