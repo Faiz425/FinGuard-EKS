@@ -552,3 +552,11 @@ resource "kubernetes_config_map" "grafana_dashboard_finguard_app" {
     })
   }
 }
+
+removed {
+  from = local_file.monitoring_values
+
+  lifecycle {
+    destroy = false
+  }
+}

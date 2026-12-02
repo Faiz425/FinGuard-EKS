@@ -70,12 +70,12 @@ grafana:
 
 prometheusOperator:
   admissionWebhooks:
-    enabled: false
+    enabled: true
     patch:
-      enabled: false
+      enabled: true
   image:
     repository: prometheus-operator/prometheus-operator
-    tag: v0.74.0
+    tag: v0.79.0
     pullPolicy: IfNotPresent
   kubeletEndpointsEnabled: true
 

@@ -211,3 +211,11 @@ resource "kubernetes_manifest" "argocd_application_finguard" {
   }
   depends_on = [kubernetes_manifest.argocd_project]
 }
+
+removed {
+  from = local_file.argocd_values
+
+  lifecycle {
+    destroy = false
+  }
+}

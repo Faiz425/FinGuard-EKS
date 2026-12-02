@@ -55,7 +55,7 @@ permissions:
 env:
   AWS_REGION: eu-west-2
   AWS_ACCOUNT_ID: '113462084471'
-  TF_VERSION: '1.10.0'
+  TF_VERSION: '1.15.7'
   TF_STATE_BUCKET: finguard-terraform-state-113462084471
   TF_ENV: ${{ inputs.environment || 'dev' }}
   STAGE1_DIR: infra/envs/${{ inputs.environment || 'dev' }}/stage1-aws
@@ -410,7 +410,7 @@ jobs:
       - name: Terraform Destroy (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
         run: |
-          terraform destroy -auto-approve -lock-timeout=5m \
+          terraform destroy -parallelism=2 -auto-approve -lock-timeout=5m \
             -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
 
   tf-destroy-stage1:
@@ -496,7 +496,7 @@ jobs:
 
       - name: Terraform Destroy (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
-        run: terraform destroy -auto-approve -lock-timeout=5m
+        run: terraform destroy -parallelism=2 -auto-approve -lock-timeout=5m
 
   tf-plan-stage2:
     name: Terraform Plan (Stage 2 - K8s)
@@ -546,7 +546,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
+          terraform plan -parallelism=2 -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
             -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
           PLAN_EXIT=$?
           set -e
@@ -608,7 +608,7 @@ jobs:
       - name: Terraform Apply (stage2-k8s) - Bootstrap Helm Releases Only
         working-directory: ${{ env.STAGE2_DIR }}
         run: |
-          terraform apply -lock-timeout=5m -auto-approve \
+          terraform apply -parallelism=2 -lock-timeout=5m -auto-approve \
             -target=module.argocd.helm_release.argocd \
             -target=module.argocd.time_sleep.wait_for_argocd_crds \
             -target=module.cert_manager.helm_release.cert_manager \
@@ -679,7 +679,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
+          terraform plan -parallelism=2 -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
             -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
           PLAN_EXIT=$?
           set -e
@@ -693,7 +693,7 @@ jobs:
       - name: Terraform Apply (stage2-k8s)
         if: steps.plan.outputs.has_changes == 'true'
         working-directory: ${{ env.STAGE2_DIR }}
-        run: terraform apply -lock-timeout=5m tfplan
+        run: terraform apply -parallelism=2 -lock-timeout=5m tfplan
 
       - name: No changes to apply
         if: steps.plan.outputs.has_changes == 'false'
