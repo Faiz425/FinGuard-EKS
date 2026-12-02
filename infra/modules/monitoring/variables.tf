@@ -71,3 +71,8 @@ variable "storage_class_name" {
   default     = "gp3"
 }
 
+variable "aws_region" {
+  description = "AWS region used by EKS token authentication"
+  type        = string
+  default     = "eu-west-2"
+}

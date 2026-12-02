@@ -65,3 +65,8 @@ variable "create_private_zone" {
   default     = true
 }
 
+variable "aws_region" {
+  description = "AWS region used by EKS token authentication"
+  type        = string
+  default     = "eu-west-2"
+}

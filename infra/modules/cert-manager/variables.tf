@@ -51,3 +51,9 @@ variable "chart_version" {
   type        = string
   default     = "v1.16.1"
 }
+
+variable "aws_region" {
+  description = "AWS region used by EKS token authentication"
+  type        = string
+  default     = "eu-west-2"
+}

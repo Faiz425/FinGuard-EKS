@@ -2,8 +2,6 @@
 # Run: terraform output -json (in stage1-aws) then fill these values
 
 cluster_name                        = "finguard-dev"
-cluster_endpoint                    = "https://<cluster-endpoint>.eu-west-2.eks.amazonaws.com"
-cluster_certificate_authority_data  = "<base64-encoded-ca-cert>"
 cluster_oidc_issuer_url             = "https://oidc.eks.eu-west-2.amazonaws.com/id/<oidc-id>"
 vpc_id                              = "vpc-<vpc-id>"
 private_subnet_ids                  = ["subnet-<private-1>", "subnet-<private-2>"]

@@ -33,20 +33,18 @@ provider "aws" {
   region = "eu-west-2"
 }
 
-# Stage 1 outputs (imported via terraform_remote_state or passed as variables)
-# For now, we use variables that must be set from Stage 1 outputs
+data "aws_eks_cluster" "current" {
+  name = var.cluster_name
+}
+
+locals {
+  cluster_endpoint = data.aws_eks_cluster.current.endpoint
+  cluster_ca_data  = data.aws_eks_cluster.current.certificate_authority[0].data
+}
+
+# IDs and IAM role ARNs come from Stage 1 remote state.
 variable "cluster_name" {
   description = "EKS cluster name from Stage 1"
-  type        = string
-}
-
-variable "cluster_endpoint" {
-  description = "EKS cluster endpoint from Stage 1"
-  type        = string
-}
-
-variable "cluster_certificate_authority_data" {
-  description = "EKS cluster CA certificate (base64 encoded) from Stage 1"
   type        = string
 }
 
@@ -102,10 +100,10 @@ variable "grafana_admin_password" {
   sensitive   = true
 }
 
-# ─── Kubernetes provider (configured from Stage 1 outputs) ───
+# ─── Kubernetes provider (configured from live EKS metadata) ───
 provider "kubernetes" {
-  host                   = var.cluster_endpoint
-  cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
+  host                   = local.cluster_endpoint
+  cluster_ca_certificate = base64decode(local.cluster_ca_data)
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"
@@ -114,11 +112,11 @@ provider "kubernetes" {
   }
 }
 
-# ─── Helm provider (configured from Stage 1 outputs) ───
+# ─── Helm provider (configured from live EKS metadata) ───
 provider "helm" {
   kubernetes {
-    host                   = var.cluster_endpoint
-    cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
+    host                   = local.cluster_endpoint
+    cluster_ca_certificate = base64decode(local.cluster_ca_data)
 
     exec {
       api_version = "client.authentication.k8s.io/v1beta1"
@@ -142,8 +140,8 @@ module "nginx_ingress_controller" {
 module "cert_manager" {
   source                = "../../../modules/cert-manager"
   cluster_name          = var.cluster_name
-  cluster_endpoint      = var.cluster_endpoint
-  ca_certificate_base64 = var.cluster_certificate_authority_data
+  cluster_endpoint      = local.cluster_endpoint
+  ca_certificate_base64 = local.cluster_ca_data
   cert_manager_role_arn = var.cert_manager_role_arn
   prometheus_role_arn   = var.prometheus_role_arn
   grafana_role_arn      = var.grafana_role_arn
@@ -157,8 +155,8 @@ module "cert_manager" {
 module "external_dns" {
   source                = "../../../modules/external-dns"
   cluster_name          = var.cluster_name
-  cluster_endpoint      = var.cluster_endpoint
-  ca_certificate_base64 = var.cluster_certificate_authority_data
+  cluster_endpoint      = local.cluster_endpoint
+  ca_certificate_base64 = local.cluster_ca_data
   external_dns_role_arn = var.external_dns_role_arn
   vpc_id                = var.vpc_id
   project_name          = "finguard"
@@ -174,14 +172,14 @@ module "external_dns" {
 module "argocd" {
   source                = "../../../modules/argocd"
   cluster_name          = var.cluster_name
-  cluster_endpoint      = var.cluster_endpoint
-  ca_certificate_base64 = var.cluster_certificate_authority_data
+  cluster_endpoint      = local.cluster_endpoint
+  ca_certificate_base64 = local.cluster_ca_data
   project_name          = "finguard"
   environment           = "dev"
   namespace             = "argocd"
   chart_version         = "7.7.12"
-  # Public repo - no credentials needed for GitOps
-  repo_url  = "https://github.com/Faiz425/FinGuard-EKS"
+  # Register the read-only deploy key in the Argo CD namespace.
+  repo_url  = "git@github.com:Faiz425/FinGuard-EKS.git"
   repo_path = "deploy/helm/finguard"
 }
 
@@ -189,8 +187,8 @@ module "argocd" {
 module "monitoring" {
   source                = "../../../modules/monitoring"
   cluster_name          = var.cluster_name
-  cluster_endpoint      = var.cluster_endpoint
-  ca_certificate_base64 = var.cluster_certificate_authority_data
+  cluster_endpoint      = local.cluster_endpoint
+  ca_certificate_base64 = local.cluster_ca_data
   prometheus_role_arn   = var.prometheus_role_arn
   grafana_role_arn      = var.grafana_role_arn
   project_name          = "finguard"
@@ -201,7 +199,7 @@ module "monitoring" {
   retention_days         = "15d"
   storage_size           = "10Gi"
   grafana_admin_password = var.grafana_admin_password
-  storage_class_name     = "gp3" # AWS EKS default StorageClass (gp2 deprecated)
+  storage_class_name     = "gp3" # Dev monitoring uses ephemeral storage.
 
   # No implicit dependency on nginx_ingress - monitoring is independent
 }

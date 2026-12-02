@@ -16,19 +16,17 @@ echo "Stage 1 directory: ${STAGE1_DIR}"
 echo "Output file: ${OUTPUT_FILE}"
 
 # Initialize Stage 1 backend to read outputs from remote state
-cd "${STAGE1_DIR}"
-terraform init
+terraform -chdir="$STAGE1_DIR" init -input=false
 
-# Restrict access to the generated file, which includes the Grafana password.
+# Restrict access to all generated inputs.
 umask 077
-: "${GRAFANA_ADMIN_PASSWORD:?Configure the GRAFANA_ADMIN_PASSWORD environment secret}"
-terraform output -json | jq '
+terraform -chdir="$STAGE1_DIR" output -json | jq -e '
   with_entries(select(.key | IN(
     "vpc_id", "private_subnet_ids", "public_subnet_ids", "cluster_name",
-    "cluster_endpoint", "cluster_certificate_authority_data", "cluster_oidc_issuer_url",
+    "cluster_oidc_issuer_url",
     "nginx_ingress_role_arn", "prometheus_role_arn", "grafana_role_arn",
     "cert_manager_role_arn", "external_dns_role_arn"
   )) | .value = .value.value)
-  | .grafana_admin_password = env.GRAFANA_ADMIN_PASSWORD
+  | if length == 10 and all(.[]; . != null and . != "") then . else error("Missing Stage 1 outputs") end
 ' > "$OUTPUT_FILE"
 echo "Generated Stage 2 inputs."
