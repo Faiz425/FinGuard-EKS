@@ -39,21 +39,19 @@ resource "helm_release" "nginx_ingress" {
     value = tostring(var.replica_count)
   }
 
-  # Use NodePort for external access without ALB (cost saving)
-  # For production, would use LoadBalancer type with ALB
+  # Publish an internal AWS NLB hostname for Ingress status and ExternalDNS.
   set {
     name  = "controller.service.type"
-    value = "NodePort"
-  }
-
-  # NodePort range (default 30000-32767)
-  set {
-    name  = "controller.service.nodePorts.http"
-    value = "30080"
+    value = "LoadBalancer"
   }
   set {
-    name  = "controller.service.nodePorts.https"
-    value = "30443"
+    name  = "controller.service.annotations.service\\.beta\\.kubernetes\\.io/aws-load-balancer-type"
+    value = "nlb"
+  }
+  set {
+    name  = "controller.service.annotations.service\\.beta\\.kubernetes\\.io/aws-load-balancer-internal"
+    value = "true"
+    type  = "string"
   }
 
   # Resource limits for dev

@@ -36,3 +36,9 @@ infra/bootstrap-github-actions/bootstrap-state-backup.json
 infra/envs-dev/**/stage1.tfvars
 # GitHub Actions Runner - preserved on disk but not tracked by git
 actions-runner/
+
+# Local Terraform inputs, state exports and rendered values
+**/terraform.tfvars.backup-*
+**/*-state-backup.json
+**/.monitoring-values.yaml
+**/.argocd-values.yaml

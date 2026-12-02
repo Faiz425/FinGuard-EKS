@@ -67,12 +67,6 @@ resource "kubernetes_namespace" "argocd" {
 }
 
 # ─── ArgoCD Helm Release ───
-# Write values to a local file to avoid Helm --set parsing issues with commas in CSV
-resource "local_file" "argocd_values" {
-  content  = templatefile("${path.module}/values/argocd.yaml.tpl", {})
-  filename = "${path.module}/.argocd-values.yaml"
-}
-
 resource "helm_release" "argocd" {
   name       = "argocd"
   repository = "https://argoproj.github.io/argo-helm"
@@ -89,10 +83,9 @@ resource "helm_release" "argocd" {
   reuse_values    = true
   reset_values    = false
 
-  # Use values file to avoid Helm --set parsing issues with commas in CSV
-  values = [local_file.argocd_values.content]
+  values = [file("${path.module}/values/argocd.yaml.tpl")]
 
-  depends_on = [kubernetes_namespace.argocd, local_file.argocd_values]
+  depends_on = [kubernetes_namespace.argocd]
 }
 
 # ─── Wait for ArgoCD CRDs to be registered ───
@@ -202,46 +195,6 @@ resource "kubernetes_manifest" "argocd_application_finguard" {
       destination = {
         server    = "https://kubernetes.default.svc"
         namespace = "finguard"
-      }
-      syncPolicy = {
-        automated = {
-          prune    = true
-          selfHeal = true
-        }
-        syncOptions = [
-          "CreateNamespace=true",
-          "PrunePropagationPolicy=foreground",
-          "PruneLast=true"
-        ]
-      }
-    }
-  }
-  depends_on = [kubernetes_manifest.argocd_project]
-}
-
-# ─── ArgoCD Application for Platform Components (CertManager, ExternalDNS, Monitoring) ───
-resource "kubernetes_manifest" "argocd_application_platform" {
-  manifest = {
-    apiVersion = "argoproj.io/v1alpha1"
-    kind       = "Application"
-    metadata = {
-      name      = "platform"
-      namespace = var.namespace
-      labels = {
-        "argocd.argoproj.io/instance" = "argocd"
-      }
-      finalizers = ["resources-finalizer.argocd.argoproj.io"]
-    }
-    spec = {
-      project = var.project_name
-      source = {
-        repoURL        = var.repo_url
-        targetRevision = "main"
-        path           = "deploy/argocd/platform"
-      }
-      destination = {
-        server    = "https://kubernetes.default.svc"
-        namespace = "argocd"
       }
       syncPolicy = {
         automated = {

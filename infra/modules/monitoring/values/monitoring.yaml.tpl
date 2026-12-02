@@ -33,7 +33,7 @@ kubeControllerManager:
 kubeScheduler:
   enabled: false
 kubelet:
-  enabled: false
+  enabled: true
 kubeProxy:
   enabled: false
 kubeEtcd:
@@ -43,7 +43,7 @@ coreDns:
 
 grafana:
   enabled: true
-  adminPassword: ${grafana_admin_password}
+  adminPassword: ${jsonencode(grafana_admin_password)}
   image:
     repository: grafana/grafana
     tag: 10.4.1
@@ -77,7 +77,7 @@ prometheusOperator:
     repository: prometheus-operator/prometheus-operator
     tag: v0.74.0
     pullPolicy: IfNotPresent
-  kubeletEndpointsEnabled: false
+  kubeletEndpointsEnabled: true
 
 alertmanager:
   enabled: false

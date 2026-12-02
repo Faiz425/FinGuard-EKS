@@ -65,7 +65,7 @@ resource "kubernetes_namespace" "cert_manager" {
 resource "kubernetes_service_account" "cert_manager" {
   metadata {
     name      = "cert-manager"
-    namespace = var.namespace
+    namespace = kubernetes_namespace.cert_manager.metadata[0].name
     annotations = {
       "eks.amazonaws.com/role-arn" = var.cert_manager_role_arn
     }
@@ -195,29 +195,36 @@ resource "kubernetes_manifest" "ca_clusterissuer" {
     }
     spec = {
       ca = {
-        secretName = "ca-issuer-secret"
+        secretName = "finguard-root-ca"
       }
     }
   }
   depends_on = [helm_release.cert_manager, time_sleep.wait_for_cert_manager_crds]
 }
 
-# ─── CA Certificate Secret ───
-resource "kubernetes_manifest" "ca_secret" {
+# cert-manager creates and renews the CA certificate and its Secret.
+resource "kubernetes_manifest" "root_ca" {
   manifest = {
-    apiVersion = "v1"
-    kind       = "Secret"
+    apiVersion = "cert-manager.io/v1"
+    kind       = "Certificate"
     metadata = {
-      name      = "ca-issuer-secret"
+      name      = "finguard-root-ca"
       namespace = var.namespace
     }
-    type = "kubernetes.io/tls"
-    data = {
-      # Self-signed CA cert/key generated via openssl in CI or manually
-      # For now, placeholder - will be populated by CertManager on first run
-      "tls.crt" = ""
-      "tls.key" = ""
+    spec = {
+      isCA       = true
+      commonName = "FinGuard Dev Root CA"
+      secretName = "finguard-root-ca"
+      privateKey = {
+        algorithm = "ECDSA"
+        size      = 256
+      }
+      issuerRef = {
+        name  = "selfsigned-issuer"
+        kind  = "ClusterIssuer"
+        group = "cert-manager.io"
+      }
     }
   }
-  depends_on = [helm_release.cert_manager, time_sleep.wait_for_cert_manager_crds]
+  depends_on = [kubernetes_manifest.selfsigned_clusterissuer]
 }

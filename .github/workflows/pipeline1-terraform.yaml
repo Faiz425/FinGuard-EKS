@@ -42,12 +42,12 @@ on:
           - bootstrap
       cluster_public_access_cidrs:
         description: 'CIDR blocks for EKS public API access as JSON array (e.g., ["203.0.113.42/32"]). REQUIRED for stage1-aws plan/apply - no default to prevent unrestricted access.'
-        required: true
+        required: false
         type: string
 
 concurrency:
   group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -209,7 +209,8 @@ jobs:
           fi
 
           if [ "${{ steps.checkov_json.outputs.exit_code }}" -ne 0 ]; then
-            echo "::warning::Checkov returned a non-zero exit despite reporting no failed checks"
+            echo "::error::Checkov returned a non-zero exit despite reporting no failed checks"
+            exit 1
           fi
 
   tf-plan-stage1:
@@ -217,7 +218,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws'
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && (inputs.action == 'plan' || inputs.action == 'apply')
     permissions:
       contents: read
       id-token: write
@@ -249,27 +250,13 @@ jobs:
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init -reconfigure
 
-      - name: Debug workflow_dispatch inputs
-        if: github.event_name == 'workflow_dispatch'
+      - name: Validate EKS public access CIDRs
         shell: bash
         run: |
-          echo "Inputs received:"
-          echo "  environment: ${{ inputs.environment }}"
-          echo "  stage: ${{ inputs.stage }}"
-          echo "  cluster_public_access_cidrs: '${{ inputs.cluster_public_access_cidrs }}'"
-          echo "  TF_VAR_cluster_public_access_cidrs (env): '${{ env.TF_VAR_cluster_public_access_cidrs }}'"
-
-      - name: Validate EKS Public Access CIDR (required for stage1-aws)
-        shell: bash
-        run: |
-          set -euo pipefail
-          CIDR="${{ env.TF_VAR_cluster_public_access_cidrs }}"
-          echo "Validating CIDR: '$CIDR'"
-          if [ -z "$CIDR" ] || [ "$CIDR" = "[]" ]; then
-            echo "::error::cluster_public_access_cidrs is REQUIRED for stage1-aws plan/apply. Provide your public IP as a /32 CIDR (e.g., [\"203.0.113.42/32\"])."
-            exit 1
-          fi
-          echo "Using cluster_public_access_cidrs: $CIDR"
+          jq -en --argjson cidrs "$TF_VAR_cluster_public_access_cidrs" '
+            $cidrs | type == "array" and length > 0
+              and all(.[]; type == "string" and test("/[1-9][0-9]*$"))
+          '
 
       - name: Terraform Plan (stage1-aws)
         id: plan
@@ -335,7 +322,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [tf-plan-stage1]
-    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws'
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage1-aws' && inputs.action == 'apply' && needs.tf-plan-stage1.outputs.has_changes == 'true'
     environment: ${{ inputs.environment || 'dev' }}
     permissions:
       contents: read
@@ -384,6 +371,9 @@ jobs:
   tf-destroy-stage2:
     name: Terraform Destroy (Stage 2 - K8s)
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
@@ -411,7 +401,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -421,7 +411,7 @@ jobs:
         working-directory: ${{ env.STAGE2_DIR }}
         run: |
           terraform destroy -auto-approve -lock-timeout=5m \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
 
   tf-destroy-stage1:
     name: Terraform Destroy (Stage 1 - AWS)
@@ -511,6 +501,9 @@ jobs:
   tf-plan-stage2:
     name: Terraform Plan (Stage 2 - K8s)
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 20
     environment: ${{ inputs.environment || 'dev' }}
     needs: [tf-format-validate, tf-security-scan]
@@ -541,7 +534,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -554,7 +547,7 @@ jobs:
         run: |
           set +e
           terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
           PLAN_EXIT=$?
           set -e
 
@@ -576,6 +569,9 @@ jobs:
   tf-bootstrap-stage2:
     name: Terraform Bootstrap (Stage 2 - K8s Helm Releases)
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'bootstrap'
@@ -603,7 +599,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -632,7 +628,7 @@ jobs:
             -target=module.monitoring.kubernetes_service_account.grafana \
             -target=module.monitoring.kubernetes_service_account.node_exporter \
             -target=module.monitoring.kubernetes_service_account.kube_state_metrics \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Verify Bootstrap
         working-directory: ${{ env.STAGE2_DIR }}
@@ -641,6 +637,9 @@ jobs:
   tf-apply-stage2:
     name: Terraform Apply (Stage 2 - K8s)
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
@@ -668,7 +667,7 @@ jobs:
       - name: Generate tfvars from Stage 1 Remote State
         env:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars"
+        run: bash .github/scripts/generate-stage2-tfvars.sh "$TF_ENV" "$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -681,7 +680,7 @@ jobs:
         run: |
           set +e
           terraform plan -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
-            -var-file="$RUNNER_TEMP/stage2-generated.tfvars"
+            -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
           PLAN_EXIT=$?
           set -e
 

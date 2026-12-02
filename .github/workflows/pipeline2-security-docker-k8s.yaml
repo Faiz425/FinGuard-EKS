@@ -14,19 +14,6 @@ on:
       - 'deploy/helm/finguard/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
   workflow_dispatch:
-    inputs:
-      environment:
-        description: 'Target environment'
-        required: true
-        default: 'dev'
-        type: choice
-        options:
-          - dev
-          - staging
-      image_tag:
-        description: 'Docker image tag (optional, defaults to git sha)'
-        required: false
-        type: string
 
 # Permissions for OIDC, ECR, and SARIF
 permissions:
@@ -36,7 +23,7 @@ permissions:
   security-events: write  # For SARIF upload
 
 concurrency:
-  group: pipeline2-${{ inputs.environment || 'dev' }}-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: pipeline2-dev-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 env:
@@ -128,7 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: security-scans
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: read
       id-token: write
@@ -136,7 +123,6 @@ jobs:
       actions: read
     outputs:
       image_digest: ${{ steps.build.outputs.digest }}
-      image_tag: ${{ github.event.inputs.image_tag || github.sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -158,10 +144,7 @@ jobs:
         with:
           images: ${{ env.ECR_REGISTRY }}/finguard-dev-app
           tags: |
-            type=ref,event=branch
-            type=sha,prefix=
-            type=raw,value=${{ github.event.inputs.image_tag || github.sha }}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ github.sha }}
 
       - name: Build and push Docker image
         id: build
@@ -182,30 +165,12 @@ jobs:
       - name: Install Trivy
         uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
 
-      - name: Trivy Diagnostics (version, DB, image digest)
-        id: trivy_diag
+      - name: Scan the candidate image by digest
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          echo "=== Trivy Version ==="
-          trivy version
-          echo ""
-          echo "=== Image Digest ==="
-          IMAGE="${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}"
-          echo "Image: $IMAGE"
-          docker pull "$IMAGE" 2>/dev/null || true
-          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null || echo "not locally available")
-          echo "Digest: $DIGEST"
-          echo ""
-          echo "=== Trivy DB Info ==="
-          trivy image --format json "$IMAGE" 2>&1 | head -20 || true
-
-      - name: Run Trivy Image Scan (scans image in ECR)
-        id: trivy_image
-        run: |
-          IMAGE="${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}"
-          # Full JSON output for analysis (artifact)
-          trivy image --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format json "$IMAGE" > trivy-results.json
-          # Table output for logs
-          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format table "$IMAGE"
+          IMAGE="$ECR_REGISTRY/finguard-dev-app@$IMAGE_DIGEST"
+          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format json --output trivy-results.json "$IMAGE"
 
       - name: Upload Trivy Results (JSON)
         if: always()
@@ -221,8 +186,9 @@ jobs:
           cosign-release: 'v2.2.4'
 
       - name: Sign with cosign
-        run: |
-          cosign sign --yes ${{ env.ECR_REGISTRY }}/finguard-dev-app:${{ github.event.inputs.image_tag || github.sha }}
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$ECR_REGISTRY/finguard-dev-app@$IMAGE_DIGEST"
 
   # =========================================================================
   # JOB 3: GitOps Manifest Update (ArgoCD will deploy)
@@ -234,7 +200,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: docker-build-push
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    outputs:
+      revision: ${{ steps.publish.outputs.revision }}
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: write
     steps:
@@ -243,32 +211,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set image tag from Docker job output
-        id: tag
+      - name: Publish scanned digest
+        id: publish
+        env:
+          IMAGE_DIGEST: ${{ needs.docker-build-push.outputs.image_digest }}
         run: |
-          IMAGE_TAG="${{ needs.docker-build-push.outputs.image_tag }}"
-          echo "IMAGE_TAG=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
-          echo "Using image tag: $IMAGE_TAG"
-
-      - name: Update Helm values with new image tag
-        run: |
-          cd deploy/helm/finguard
-          # Update the image tag in values.yaml (preserve registry, update tag only)
-          sed -i "s|tag: \".*\"|tag: \"${{ steps.tag.outputs.IMAGE_TAG }}\"|" values.yaml
-          cat values.yaml
-
-      - name: Commit and push updated manifest
-        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          git fetch origin main
+          git checkout --detach origin/main
+          if ! git diff --quiet "$GITHUB_SHA" HEAD -- app .github/workflows/pipeline2-security-docker-k8s.yaml; then
+            echo "::error::A newer application or pipeline revision is already on main"
+            exit 1
+          fi
+          values=deploy/helm/finguard/values.yaml
+          sed -i -E "s|^  digest: .*|  digest: \"$IMAGE_DIGEST\"|" "$values"
+          grep -Fx "  digest: \"$IMAGE_DIGEST\"" "$values"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add deploy/helm/finguard/values.yaml
-          # Check if there are actual changes to commit
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: update FinGuard image to ${{ steps.tag.outputs.IMAGE_TAG }} [skip ci]"
-            git push --force-with-lease origin main
+          git add "$values"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: deploy scanned FinGuard image [skip ci]"
+            git push origin HEAD:main
           fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # =========================================================================
   # JOB 4: Post-deployment verification (ArgoCD sync)
@@ -278,6 +244,9 @@ jobs:
   post-deploy:
     name: Post-Deploy Verification
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     needs: [gitops-update, docker-build-push]
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
@@ -310,91 +279,25 @@ jobs:
           fi
           echo "✅ Cluster connectivity verified"
 
-      - name: Check ArgoCD CRDs exist
-        id: check_argocd_crds
+      - name: Verify Argo CD revision and deployment image
+        shell: bash
+        env:
+          EXPECTED_IMAGE: ${{ env.ECR_REGISTRY }}/finguard-dev-app@${{ needs.docker-build-push.outputs.image_digest }}
+          EXPECTED_REVISION: ${{ needs.gitops-update.outputs.revision }}
         run: |
-          echo "Checking if ArgoCD CRDs (Application, AppProject) are installed..."
-          if kubectl get crd applications.argoproj.io >/dev/null 2>&1 && kubectl get crd appprojects.argoproj.io >/dev/null 2>&1; then
-            echo "✅ ArgoCD CRDs are installed"
-            echo "crds_exist=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "❌ ArgoCD CRDs are NOT installed. ArgoCD Helm release may not be deployed or CRDs not ready."
-            echo "crds_exist=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Check ArgoCD Application exists
-        id: check_argocd_app
-        if: steps.check_argocd_crds.outputs.crds_exist == 'true'
-        run: |
-          echo "Checking if ArgoCD Application 'finguard' exists in namespace 'argocd'..."
-          if kubectl get application finguard -n argocd >/dev/null 2>&1; then
-            echo "✅ Application 'finguard' EXISTS in namespace 'argocd'"
-            echo "app_exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "❌ Application 'finguard' does NOT exist in namespace 'argocd'"
-            echo "Listing all ArgoCD applications in argocd namespace:"
-            kubectl get applications -n argocd 2>&1 || true
-            echo "app_exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Wait for ArgoCD sync
-        if: steps.check_argocd_crds.outputs.crds_exist == 'true' && steps.check_argocd_app.outputs.app_exists == 'true'
-        run: |
-          echo "Waiting for ArgoCD application sync..."
-          for i in {1..30}; do
-            STATUS=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
-            HEALTH=$(kubectl get application finguard -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
-            echo "Sync: $STATUS, Health: $HEALTH"
-            if [[ "$STATUS" == "Synced" && "$HEALTH" == "Healthy" ]]; then
-              echo "✅ ArgoCD sync successful!"
+          kubectl get crd applications.argoproj.io
+          for i in {1..36}; do
+            status=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}/{.status.sync.revision}')
+            image=$(kubectl get deployment finguard -n "$K8S_NAMESPACE" -o jsonpath='{.spec.template.spec.containers[?(@.name=="finguard")].image}' 2>/dev/null || true)
+            if [[ "$status" == Synced/Healthy/* && "$image" == "$EXPECTED_IMAGE" ]]; then
+              kubectl rollout status deployment/finguard -n "$K8S_NAMESPACE" --timeout=120s
+              echo "Verified image $image from GitOps release $EXPECTED_REVISION at synced revision ${status##*/}"
+              kubectl get ingress -n "$K8S_NAMESPACE"
               exit 0
             fi
+            echo "Argo CD: $status"
             sleep 10
           done
-          echo "❌ ArgoCD sync timeout after 5 minutes"
-          kubectl get application finguard -n argocd -o yaml
-          exit 1
-
-      - name: Fail with clear message - ArgoCD CRDs not installed
-        if: steps.check_argocd_crds.outputs.crds_exist == 'false'
-        run: |
-          echo "::error::ArgoCD CRDs (Application, AppProject) are not installed in the cluster."
-          echo "This means the ArgoCD Helm release (with installCRDs=true) has not been deployed yet,"
-          echo "or the CRDs have not been registered in the Kubernetes API server."
-          echo ""
-          echo "Required fix: Run Pipeline 1 with stage=stage2-k8s and action=bootstrap"
-          echo "to install ArgoCD and its CRDs before running Pipeline 2 post-deploy verification."
-          exit 1
-
-      - name: Fail with clear message - ArgoCD Application not found
-        if: steps.check_argocd_crds.outputs.crds_exist == 'true' && steps.check_argocd_app.outputs.app_exists == 'false'
-        run: |
-          echo "::error::ArgoCD Application 'finguard' not found in namespace 'argocd'."
-          echo "ArgoCD CRDs are installed, but the Application resource does not exist."
-          echo ""
-          echo "This Application should be created by either:"
-          echo "  1. Terraform (infra/modules/argocd/main.tf - kubernetes_manifest.argocd_application_finguard)"
-          echo "  2. ArgoCD syncing from GitOps source (deploy/argocd/applications/finguard.yaml)"
-          echo ""
-          echo "Required fix: Ensure Pipeline 1 stage2-k8s apply has run to create the Application,"
-          echo "or verify ArgoCD is syncing the 'platform' Application which manages platform components."
-          exit 1
-
-      - name: Deployment summary
-        if: success()
-        run: |
-          echo "GitOps Deployment successful!"
-          echo "Environment: ${{ github.event.inputs.environment || 'dev' }}"
-          echo "Image: ${{ needs.docker-build-push.outputs.image_tag }}"
-          echo "Digest: ${{ needs.docker-build-push.outputs.image_digest }}"
-          kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
-          kubectl get ingress -n ${{ env.K8S_NAMESPACE }}
-
-      - name: Deployment failed
-        if: failure()
-        run: |
-          echo "Deployment failed!"
-          kubectl get pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard -o wide
-          kubectl describe pods -n ${{ env.K8S_NAMESPACE }} -l app.kubernetes.io/name=finguard
-          kubectl get application finguard -n argocd -o yaml 2>/dev/null || echo "Application not found or kubectl unavailable"
+          kubectl get applications -n argocd
+          kubectl get pods -n "$K8S_NAMESPACE" -o wide
           exit 1

@@ -94,7 +94,7 @@ resource "kubernetes_namespace" "monitoring" {
 resource "kubernetes_service_account" "prometheus" {
   metadata {
     name      = "prometheus"
-    namespace = var.namespace
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
     annotations = {
       "eks.amazonaws.com/role-arn" = var.prometheus_role_arn
     }
@@ -104,7 +104,7 @@ resource "kubernetes_service_account" "prometheus" {
 resource "kubernetes_service_account" "grafana" {
   metadata {
     name      = "grafana"
-    namespace = var.namespace
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
     annotations = {
       "eks.amazonaws.com/role-arn" = var.grafana_role_arn
     }
@@ -115,7 +115,7 @@ resource "kubernetes_service_account" "grafana" {
 resource "kubernetes_service_account" "node_exporter" {
   metadata {
     name      = "node-exporter"
-    namespace = var.namespace
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
   }
 }
 
@@ -123,15 +123,15 @@ resource "kubernetes_service_account" "node_exporter" {
 resource "kubernetes_service_account" "kube_state_metrics" {
   metadata {
     name      = "kube-state-metrics"
-    namespace = var.namespace
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
   }
 }
 
 # ─── kube-prometheus-stack Helm Release ───
 # Chart version 67.0.0 corresponds to kube-prometheus-stack with Prometheus 2.53.x, Grafana 10.x
 # Write values to a local file to avoid Helm --set parsing issues with complex nested objects
-resource "local_file" "monitoring_values" {
-  content = templatefile("${path.module}/values/monitoring.yaml.tpl", {
+locals {
+  monitoring_values = templatefile("${path.module}/values/monitoring.yaml.tpl", {
     is_dev                     = local.is_dev
     retention_days             = var.retention_days
     storage_size               = var.storage_size
@@ -154,7 +154,6 @@ resource "local_file" "monitoring_values" {
     ksmetrics_limits_cpu       = local.ksmetrics_limits_cpu
     ksmetrics_limits_mem       = local.ksmetrics_limits_mem
   })
-  filename = "${path.module}/.monitoring-values.yaml"
 }
 
 resource "helm_release" "kube_prometheus_stack" {
@@ -179,14 +178,13 @@ resource "helm_release" "kube_prometheus_stack" {
   }
 
   # Use values file to avoid Helm --set parsing issues
-  values = [local_file.monitoring_values.content]
+  values = [local.monitoring_values]
 
   depends_on = [
     kubernetes_service_account.prometheus,
     kubernetes_service_account.grafana,
     kubernetes_service_account.node_exporter,
     kubernetes_service_account.kube_state_metrics,
-    local_file.monitoring_values,
   ]
 }
 

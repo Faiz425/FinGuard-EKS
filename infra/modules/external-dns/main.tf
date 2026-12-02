@@ -66,7 +66,7 @@ resource "kubernetes_namespace" "external_dns" {
 resource "kubernetes_service_account" "external_dns" {
   metadata {
     name      = "external-dns"
-    namespace = var.namespace
+    namespace = kubernetes_namespace.external_dns.metadata[0].name
     annotations = {
       "eks.amazonaws.com/role-arn" = var.external_dns_role_arn
     }
@@ -102,11 +102,11 @@ resource "helm_release" "external_dns" {
 
   # ExternalDNS configuration
   set {
-    name  = "provider"
+    name  = "provider.name"
     value = "aws"
   }
   set {
-    name  = "domainFilter[0]"
+    name  = "domainFilters[0]"
     value = var.domain_filter
   }
   set {
@@ -118,12 +118,16 @@ resource "helm_release" "external_dns" {
     value = "sync"
   }
   set {
-    name  = "aws.region"
+    name  = "env[0].name"
+    value = "AWS_REGION"
+  }
+  set {
+    name  = "env[0].value"
     value = "eu-west-2"
   }
   set {
-    name  = "aws.zoneType"
-    value = "private"
+    name  = "extraArgs[0]"
+    value = "--aws-zone-type=private"
   }
   set {
     name  = "txtPrefix"
@@ -140,10 +144,6 @@ resource "helm_release" "external_dns" {
   set {
     name  = "sources[0]"
     value = "ingress"
-  }
-  set {
-    name  = "sources[1]"
-    value = "service"
   }
 
   # Resource limits for dev
