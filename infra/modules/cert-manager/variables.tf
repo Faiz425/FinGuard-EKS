@@ -8,8 +8,8 @@ variable "cluster_endpoint" {
   type        = string
 }
 
-variable "cluster_ca_certificate" {
-  description = "Base64-encoded CA certificate"
+variable "ca_certificate_base64" {
+  description = "Base64 encoded EKS cluster CA certificate (alternate naming)"
   type        = string
 }
 
