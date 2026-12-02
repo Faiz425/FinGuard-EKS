@@ -13,7 +13,7 @@ replicaCount: 2
 image:
   repository: finguard-dev-app
   digest: ""
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
   # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
   # CI/CD pipeline will override with git SHA at deploy time.
   tag: "3c8ab8871356f8cc599d111991e7bd4b223d8406"
