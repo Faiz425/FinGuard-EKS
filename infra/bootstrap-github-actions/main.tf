@@ -898,34 +898,26 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         ]
       },
       {
-        Sid    = "Route53Create"
-        Effect = "Allow"
-        Action = [
-          "route53:CreateHostedZone",
-          "route53:AssociateVPCWithHostedZone"
-        ]
-        Resource = "arn:aws:route53:::hostedzone/*"
+        # CreateHostedZone has no resource ARN until the zone exists.
+        # Restrict creation to private hosted zones associated with London VPCs.
+        Sid      = "Route53CreatePrivateZone"
+        Effect   = "Allow"
+        Action   = ["route53:CreateHostedZone"]
+        Resource = "*"
         Condition = {
-          StringEquals = {
-            "aws:RequestTag/Project" = "finguard"
+          "ForAllValues:StringLike" = {
+            "route53:VPCs" = ["VPCId=vpc-*,VPCRegion=eu-west-2"]
+          }
+          Null = {
+            "route53:VPCs" = "false"
           }
         }
       },
       {
-        Sid    = "Route53Manage"
-        Effect = "Allow"
-        Action = [
-          "route53:DeleteHostedZone",
-          "route53:ChangeResourceRecordSets",
-          "route53:DisassociateVPCFromHostedZone",
-          "route53:ChangeTagsForResource"
-        ]
+        Sid      = "Route53TagZone"
+        Effect   = "Allow"
+        Action   = ["route53:ChangeTagsForResource"]
         Resource = "arn:aws:route53:::hostedzone/*"
-        Condition = {
-          StringEquals = {
-            "aws:ResourceTag/Project" = "finguard"
-          }
-        }
       },
       {
         Sid    = "Route53Describe"
@@ -933,10 +925,21 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Action = [
           "route53:ListResourceRecordSets",
           "route53:GetHostedZone",
-          "route53:ListHostedZonesByName",
-          "route53:GetChange"
+          "route53:ListTagsForResource"
         ]
         Resource = "arn:aws:route53:::hostedzone/*"
+      },
+      {
+        Sid      = "Route53WaitForChange"
+        Effect   = "Allow"
+        Action   = ["route53:GetChange"]
+        Resource = "arn:aws:route53:::change/*"
+      },
+      {
+        Sid      = "Route53ListZones"
+        Effect   = "Allow"
+        Action   = ["route53:ListHostedZones", "route53:ListHostedZonesByName"]
+        Resource = "*"
       },
       {
         Sid      = "KMSCreate"
