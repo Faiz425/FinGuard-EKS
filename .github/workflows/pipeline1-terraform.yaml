@@ -325,7 +325,7 @@ jobs:
     runs-on: self-hosted
     defaults:
       run:
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 30
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'destroy'
@@ -461,7 +461,7 @@ jobs:
     runs-on: self-hosted
     defaults:
       run:
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 20
     environment: ${{ inputs.environment || 'dev' }}
     needs: [tf-format-validate, tf-security-scan]
@@ -505,7 +505,7 @@ jobs:
       - name: Terraform Plan (stage2-k8s)
         id: plan
         working-directory: ${{ env.STAGE2_DIR }}
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
         run: |
           set +e
           terraform plan -parallelism=2 -detailed-exitcode -lock-timeout=5m -no-color \
@@ -524,7 +524,7 @@ jobs:
     runs-on: self-hosted
     defaults:
       run:
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage2-k8s' && inputs.action == 'bootstrap'
@@ -598,7 +598,7 @@ jobs:
     runs-on: self-hosted
     defaults:
       run:
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
@@ -641,7 +641,7 @@ jobs:
       - name: Terraform Plan (stage2-k8s) - Fresh plan before apply
         id: plan
         working-directory: ${{ env.STAGE2_DIR }}
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
         run: |
           set +e
           terraform plan -parallelism=2 -detailed-exitcode -lock-timeout=5m -out=tfplan -no-color \
