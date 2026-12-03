@@ -940,7 +940,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Condition = {
           StringEquals = {
             "aws:RequestedRegion"        = "eu-west-2"
-            "aws:RequestTag/Project"      = "finguard"
+            "aws:RequestTag/Project"     = "finguard"
             "aws:RequestTag/Environment" = "dev"
           }
         }
