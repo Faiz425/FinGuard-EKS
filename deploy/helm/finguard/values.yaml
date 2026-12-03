@@ -15,7 +15,7 @@ workspace:
 
 image:
   repository: finguard-dev-app
-  digest: "sha256:c312e46e9c6ba4e64ae49b80330b2436b1cbbde76f6e5ba38b724fe6af1a8ed7"
+  digest: "sha256:a9071441d9570532e31b2f04ea90e3ca68f823562751cd5184f66bb4149db7bb"
   pullPolicy: Always
   # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
   # CI/CD pipeline will override with git SHA at deploy time.
