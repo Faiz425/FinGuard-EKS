@@ -83,6 +83,14 @@ class ConsoleTests(unittest.TestCase):
                                    **{"Sec-Fetch-Site": "cross-site"}).status_code, 403)
         self.assertEqual(self.client.get("/api/workspace/operators").status_code, 403)
 
+    def test_readiness_requires_workspace_schema(self):
+        with fin.db(write=True) as conn:
+            conn.execute("DROP TABLE users")
+        self.assertEqual(self.client.get("/health").status_code, 200)
+        self.assertEqual(self.client.get("/ready").status_code, 503)
+        fin.init_database()
+        self.assertEqual(self.client.get("/ready").status_code, 200)
+
     def test_session_cookie_sign_in_and_logout(self):
         self.signup()
         current = self.workspace()["csrf"]

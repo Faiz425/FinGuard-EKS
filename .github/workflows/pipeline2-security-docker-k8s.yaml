@@ -59,6 +59,11 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Test FinGuard application
+        run: |
+          python -m pip install --no-cache-dir -r app/requirements.txt
+          python -m unittest discover -s app -v
+
       - name: Install Checkov
         run: |
           pip install --no-cache-dir checkov==2.3.217
@@ -298,6 +303,8 @@ jobs:
               kubectl rollout status deployment/finguard -n "$K8S_NAMESPACE" --timeout=120s
               health=$(MSYS_NO_PATHCONV=1 kubectl get --raw "/api/v1/namespaces/$K8S_NAMESPACE/services/http:finguard:80/proxy/health" --request-timeout=15s)
               echo "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'
+              ready=$(MSYS_NO_PATHCONV=1 kubectl get --raw "/api/v1/namespaces/$K8S_NAMESPACE/services/http:finguard:80/proxy/ready" --request-timeout=15s)
+              echo "$ready" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'
               echo "Verified image $image from GitOps release $EXPECTED_REVISION at synced revision ${status##*/}"
               kubectl get ingress -n "$K8S_NAMESPACE"
               exit 0

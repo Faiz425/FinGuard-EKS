@@ -1,0 +1,28 @@
+{{- $className := printf "%s-%s-workspace" .Release.Namespace (include "finguard.fullname" .) -}}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ $className }}
+  labels:
+    {{- include "finguard.labels" . | nindent 4 }}
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+parameters:
+  type: gp3
+  encrypted: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "finguard.fullname" . }}-workspace
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "finguard.labels" . | nindent 4 }}
+spec:
+  storageClassName: {{ $className }}
+  accessModes:
+    - ReadWriteOncePod
+  resources:
+    requests:
+      storage: {{ .Values.workspace.storageSize | quote }}

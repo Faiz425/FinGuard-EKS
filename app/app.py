@@ -806,6 +806,8 @@ def health():
 
 @app.get("/ready")
 def ready():
+    with db() as conn:
+        conn.execute("SELECT 1 FROM users LIMIT 1").fetchone()
     return jsonify(status="ready", service="finguard")
 
 
@@ -847,6 +849,16 @@ def javascript():
     return Response(CONSOLE_JS, content_type="application/javascript; charset=utf-8")
 
 
+@app.get("/favicon.svg")
+def favicon():
+    return Response(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<rect x="2" y="2" width="60" height="60" rx="14" fill="#152c43" stroke="#4ce2ad" stroke-width="3"/>'
+        '<path d="M22 17h24v7H30v7h13v7H30v10h-8z" fill="#edf3fe"/></svg>',
+        mimetype="image/svg+xml",
+    )
+
+
 init_database()
 DUMMY_PASSWORD = generate_password_hash(secrets.token_urlsafe(32))
 
@@ -856,7 +868,8 @@ CONSOLE_HTML = """<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>FinGuard | Banking Fraud Intelligence &amp; Cyber Defence Platform</title>
+  <title>FinGuard | Banking Fraud Intelligence &amp; Cyber Defence</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/console.css">
   <script src="/assets/console.js" defer></script>
 </head>
@@ -1780,7 +1793,8 @@ function showDialog(title, subtitle, markup) {
     <button type="button" class="icon-button" data-action="close-dialog" aria-label="Close dialog">×</button></div>
     <div class="dialog-body">${markup}</div>`;
   if (!modal.open) modal.showModal();
-  $("#dialog input, #dialog textarea, #dialog button").focus();
+  const firstField = $("input, textarea, select", modal);
+  (firstField || $("button", modal)).focus();
 }
 
 function authDialog(mode = "login") {

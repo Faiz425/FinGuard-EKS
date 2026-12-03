@@ -5,10 +5,13 @@
 global:
   imageRegistry: "113462084471.dkr.ecr.eu-west-2.amazonaws.com"
   imagePullSecrets: []
-  # storageClass: "gp2"  # For PVCs if needed
 
 # ─── Application Configuration ───
-replicaCount: 2
+# One pod serves the SQLite workspace. Both Gunicorn workers share its database.
+replicaCount: 1
+
+workspace:
+  storageSize: 1Gi
 
 image:
   repository: finguard-dev-app
@@ -55,13 +58,9 @@ resources:
     memory: 128Mi
 
 # ─── Autoscaling ───
-# Enable when the cluster provides the Kubernetes resource metrics API.
+# SQLite workspace storage requires one pod.
 autoscaling:
   enabled: false
-  minReplicas: 2
-  maxReplicas: 5
-  targetCPUUtilizationPercentage: 70
-  targetMemoryUtilizationPercentage: 80
 
 # ─── Pod Configuration ───
 podAnnotations:
