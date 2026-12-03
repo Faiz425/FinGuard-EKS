@@ -1,0 +1,158 @@
+FinGuard live evidence — 2026-12-03T18:05:06.460Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+CA-verified GET https://finguard.local:8444/ → HTTP 200
+CA-verified GET https://finguard.local:8444/health → HTTP 200 {"service":"finguard","status":"healthy"}
+CA-verified GET https://finguard.local:8444/ready → HTTP 200 {"service":"finguard","status":"ready"}
+CA-verified GET https://finguard.local:8444/api/balance → HTTP 200
+CA-verified GET https://finguard.local:8444/api/transactions → HTTP 200
+Prometheus active targets: 14; FinGuard: finguard up
+Prometheus target-health: 14 instant series; up; sample values 1, 1, 1, 1
+Prometheus active-transactions: 1 instant series; finguard_active_transactions; sample values 5
+Prometheus account-balance: 1 instant series; finguard_account_balance; sample values 2669.5
+Prometheus http-request-rate: 1 instant series; sum(rate(http_requests_total[5m])); sample values 3.1148148148148143
+Prometheus node-cpu: 2 instant series; 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100); sample values 4.037037037036896, 3.6407407407410375
+Prometheus node-memory: 2 instant series; 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes); sample values 32.10094893699641, 25.714433064750995
+Page-only capture (desktop capture unavailable): application/eks-homepage.png
+Page-only capture (desktop capture unavailable): application/eks-health.png
+Page-only capture (desktop capture unavailable): application/eks-ready.png
+FinGuard landing page controls: ☰, Search workspace
+Ctrl K, ☼, Sign in
+FinGuard external scripts: 1
+Capture gap — Grafana cluster-overview: Expected page content did not render.
+Capture gap — Grafana node-resources: Expected page content did not render.
+Capture gap — Grafana pod-resources: Expected page content did not render.
+Capture gap — Grafana namespace-resources: Expected page content did not render.
+Capture gap — Grafana finguard-app: Expected page content did not render.
+Page-only capture (desktop capture unavailable): monitoring/prometheus/targets.png
+Capture gap — Prometheus target-health: Expected page content did not render.
+Capture gap — Prometheus active-transactions: Expected page content did not render.
+Capture gap — Prometheus account-balance: Expected page content did not render.
+Capture gap — Prometheus http-request-rate: Expected page content did not render.
+Capture gap — Prometheus node-cpu: Expected page content did not render.
+Capture gap — Prometheus node-memory: Expected page content did not render.
+Capture gap — Argo CD application and resource tree: Expected page content did not render.
+Follow-up captures
+FinGuard live evidence — 2026-12-03T18:08:42.091Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+CA-verified GET https://finguard.local:8444/ → HTTP 200
+CA-verified GET https://finguard.local:8444/health → HTTP 200 {"service":"finguard","status":"healthy"}
+CA-verified GET https://finguard.local:8444/ready → HTTP 200 {"service":"finguard","status":"ready"}
+CA-verified GET https://finguard.local:8444/api/balance → HTTP 200
+CA-verified GET https://finguard.local:8444/api/transactions → HTTP 200
+Prometheus active targets: 14; FinGuard: finguard up
+Prometheus target-health: 14 instant series; up; sample values 1, 1, 1, 1
+Prometheus active-transactions: 1 instant series; finguard_active_transactions; sample values 5
+Prometheus account-balance: 1 instant series; finguard_account_balance; sample values 2669.5
+Prometheus http-request-rate: 1 instant series; sum(rate(http_requests_total[5m])); sample values 5.914814814814815
+Prometheus node-cpu: 2 instant series; 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100); sample values 4.207407407407615, 3.649999999999835
+Prometheus node-memory: 2 instant series; 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes); sample values 32.577439892567064, 25.788353881500182
+Page-only capture (desktop capture unavailable): application/eks-homepage.png
+Page-only capture (desktop capture unavailable): application/eks-health.png
+Page-only capture (desktop capture unavailable): application/eks-ready.png
+Page-only capture (desktop capture unavailable): application/eks-fraud-dashboard.png
+Fictional payment scenario completed: app-fraud; 1 generated payments; 1 incidents.
+Browser window captured: application/eks-completed-simulation.png
+Browser reload recovered the authenticated synthetic workspace and the same saved simulation. No pod was restarted.
+Page-only capture (desktop capture unavailable): application/eks-risk-assessment.png
+Browser window captured: application/eks-saved-workspace.png
+Page-only capture (desktop capture unavailable): monitoring/grafana/cluster-overview.png
+Page-only capture (desktop capture unavailable): monitoring/grafana/node-resources.png
+Page-only capture (desktop capture unavailable): monitoring/grafana/pod-resources.png
+Page-only capture (desktop capture unavailable): monitoring/grafana/namespace-resources.png
+Page-only capture (desktop capture unavailable): monitoring/grafana/finguard-app.png
+Page-only capture (desktop capture unavailable): monitoring/prometheus/targets.png
+Capture gap — Prometheus target-health: Expected page content did not render.
+Capture gap — Prometheus active-transactions: Expected page content did not render.
+Capture gap — Prometheus account-balance: Expected page content did not render.
+Capture gap — Prometheus http-request-rate: Expected page content did not render.
+Capture gap — Prometheus node-cpu: Expected page content did not render.
+Capture gap — Prometheus node-memory: Expected page content did not render.
+Capture gap — Argo CD application and resource tree: Command failed: kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=15s -n argocd get secret argocd-initial-admin-secret -o jsonpath={.data.password}
+Unable to connect to the server: net/http: TLS handshake timeout
+Follow-up captures
+FinGuard live evidence — 2026-12-03T18:11:36.062Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+Capture stopped at initialization: Port-forward setup timed out for argocd-server
+Follow-up captures
+FinGuard live evidence — 2026-12-03T18:12:50.179Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+CA-verified GET https://finguard.local:8444/ → HTTP 200
+CA-verified GET https://finguard.local:8444/health → HTTP 200 {"service":"finguard","status":"healthy"}
+CA-verified GET https://finguard.local:8444/ready → HTTP 200 {"service":"finguard","status":"ready"}
+CA-verified GET https://finguard.local:8444/api/balance → HTTP 200
+CA-verified GET https://finguard.local:8444/api/transactions → HTTP 200
+Prometheus active targets: 14; FinGuard: finguard up
+Prometheus target-health: 14 instant series; up; sample values 1, 1, 1, 1
+Prometheus active-transactions: 1 instant series; finguard_active_transactions; sample values 5
+Prometheus account-balance: 1 instant series; finguard_account_balance; sample values 2669.5
+Prometheus http-request-rate: 1 instant series; sum(rate(http_requests_total[5m])); sample values 3.851851851851853
+Prometheus node-cpu: 2 instant series; 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100); sample values 4.342592592592382, 3.674074074074099
+Prometheus node-memory: 2 instant series; 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes); sample values 32.406946736562794, 25.66184917321943
+Fictional payment scenario completed: app-fraud; 1 generated payments; 1 incidents.
+Page and browser window captured: application/eks-completed-simulation.png
+Browser reload recovered the authenticated synthetic workspace and the same saved simulation. No pod was restarted.
+Page and browser window captured: application/eks-fraud-dashboard.png
+Page and browser window captured: application/eks-risk-assessment.png
+Page and browser window captured: application/eks-saved-workspace.png
+Grafana dashboard "Kubernetes Cluster Overview": 5 panels; first panel query returned 1 live Prometheus series.
+Page and browser window captured: monitoring/grafana/cluster-overview.png
+Grafana dashboard "Node Resources Detail": 4 panels; first panel query returned 2 live Prometheus series.
+Page and browser window captured: monitoring/grafana/node-resources.png
+Grafana dashboard "Pod Resources Detail": 4 panels; first panel query returned 10 live Prometheus series.
+Capture gap — Grafana pod-resources: Expected page content did not render.
+Grafana dashboard "Namespace Resources": 4 panels; first panel query returned 7 live Prometheus series.
+Page and browser window captured: monitoring/grafana/namespace-resources.png
+Grafana dashboard "FinGuard Application": 5 panels; first panel query returned 2 live Prometheus series.
+Page and browser window captured: monitoring/grafana/finguard-app.png
+Page and browser window captured: monitoring/prometheus/targets.png
+Page and browser window captured: monitoring/prometheus/target-health.png
+Page and browser window captured: monitoring/prometheus/active-transactions.png
+Page and browser window captured: monitoring/prometheus/account-balance.png
+Page and browser window captured: monitoring/prometheus/http-request-rate.png
+Page and browser window captured: monitoring/prometheus/node-cpu.png
+Page and browser window captured: monitoring/prometheus/node-memory.png
+Argo CD live application: Synced, Healthy, revision 323cfdc254727a75517a5b533f8f38d8a98a0308
+Argo CD resource: Namespace finguard Synced
+Argo CD resource: PersistentVolumeClaim finguard-workspace Synced Healthy
+Argo CD resource: Service finguard Synced Healthy
+Argo CD resource: ServiceAccount finguard Synced
+Argo CD resource: Deployment finguard Synced Healthy
+Argo CD resource: ServiceMonitor finguard Synced
+Argo CD resource: Ingress finguard Synced Healthy
+Argo CD resource: NetworkPolicy finguard Synced
+Argo CD resource: StorageClass finguard-finguard-workspace Synced
+Page and browser window captured: gitops/applications-overview.png
+Page and browser window captured: gitops/finguard-resource-tree.png
+Follow-up captures
+FinGuard live evidence — 2026-12-03T18:15:44.394Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+Follow-up captures
+FinGuard live evidence — 2026-12-03T18:18:11.986Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+CA-verified GET https://finguard.local:8444/ → HTTP 200
+CA-verified GET https://finguard.local:8444/health → HTTP 200 {"service":"finguard","status":"healthy"}
+CA-verified GET https://finguard.local:8444/ready → HTTP 200 {"service":"finguard","status":"ready"}
+CA-verified GET https://finguard.local:8444/api/balance → HTTP 200
+CA-verified GET https://finguard.local:8444/api/transactions → HTTP 200
+Prometheus active targets: 14; FinGuard: finguard up
+Prometheus target-health: 14 instant series; up; sample values 1, 1, 1, 1
+Prometheus active-transactions: 1 instant series; finguard_active_transactions; sample values 5
+Prometheus account-balance: 1 instant series; finguard_account_balance; sample values 2669.5
+Prometheus http-request-rate: 1 instant series; sum(rate(http_requests_total[5m])); sample values 3.1629629629629625
+Prometheus node-cpu: 2 instant series; 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100); sample values 4.072222222221839, 3.727777777777959
+Prometheus node-memory: 2 instant series; 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes); sample values 32.213498689447626, 25.454951784616377
+Page and browser window captured: application/eks-homepage.png
+Page-only capture (desktop capture unavailable): application/eks-health.png
+Page-only capture (desktop capture unavailable): application/eks-ready.png
+Grafana dashboard "Pod Resources Detail": 4 panels; first panel query returned 10 live Prometheus series.
+Page and browser window captured: monitoring/grafana/pod-resources.png
+Follow-up captures
+FinGuard live evidence — 2026-12-03T18:19:18.870Z
+Kubernetes context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+CA-verified GET https://finguard.local:8444/ → HTTP 200
+CA-verified GET https://finguard.local:8444/health → HTTP 200 {"service":"finguard","status":"healthy"}
+CA-verified GET https://finguard.local:8444/ready → HTTP 200 {"service":"finguard","status":"ready"}
+CA-verified GET https://finguard.local:8444/api/balance → HTTP 200
+CA-verified GET https://finguard.local:8444/api/transactions → HTTP 200
+Page-only capture (desktop capture unavailable): application/eks-health.png
+Page-only capture (desktop capture unavailable): application/eks-ready.png

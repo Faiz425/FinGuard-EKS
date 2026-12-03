@@ -1,54 +1,19 @@
-# PROJECT BOARD — FinGuard EKS Platform
+# FinGuard local assessment board
 
-## Ticketing & Task Tracking
+Updated 3 December 2026. Move a ticket to Verified when its acceptance check passes. The supporting command output, workflow runs and screenshots are indexed in the [assessment evidence](docs/ASSESSMENT.md).
 
-| Ticket ID | Title | Status | Priority | Area | Description |
-|-----------|-------|--------|----------|------|-------------|
-| TB-001 | Initial Project Setup | ✅ Complete | High | Infrastructure | AWS OIDC provider, S3 state bucket, DynamoDB lock table, bootstrap Terraform |
-| TB-002 | VPC and Networking | ✅ Complete | High | Infrastructure | VPC, subnets, endpoints, security groups (no NAT Gateway) |
-| TB-003 | EKS Cluster Configuration | ✅ Complete | High | Infrastructure | EKS 1.32, IRSA node groups, private subnets, VPC endpoints |
-| TB-004 | IAM Roles and Policies | ✅ Complete | High | Infrastructure | 11 IRSA roles + 5 GitHub Actions roles, least-privilege policies |
-| TB-005 | ECR Repository Setup | ✅ Complete | High | Infrastructure | 2 repos (app, nginx), lifecycle policies, scan-on-push |
-| TB-006 | NGINX Ingress Controller | ✅ Complete | Medium | Ingress | Community NGINX Helm chart, NodePort setup |
-| TB-007 | CertManager and TLS | ✅ Complete | Medium | Security | Self-signed ClusterIssuer for internal TLS |
-| TB-008 | ExternalDNS Configuration | ✅ Complete | Medium | DNS | Route53 private zone, finguard.local DNS updates |
-| TB-009 | Monitoring Stack | ✅ Complete | High | Observability | kube-prometheus-stack, 5 Grafana dashboards, IRSA SA |
-| TB-010 | ArgoCD GitOps | ✅ Complete | High | GitOps | ArgoCD Helm release, Applications, CRDs, RBAC ConfigMap |
-| TB-011 | Pipeline 1: Terraform CI/CD | ✅ Complete | High | CI/CD | fmt, validate, Checkov, plan, apply across 2 stages |
-| TB-012 | Pipeline 2: Security/Docker/K8s | ✅ Complete | High | CI/CD | Checkov, Trivy, Docker build/push, Cosign, GitOps update |
-| TB-013 | Architecture Documentation | ✅ Complete | Medium | Documentation | High-level diagram, network diagram, tech stack table |
-| TB-014 | Board/Tickets Creation | 🟡 In Progress | High | Process | PROJECT_BOARD.md creation, task breakdown tracking |
-| TB-015 | End-to-End Validation | ⏳ Pending | High | Validation | Local validation script, AWS deployment test |
+| Ticket | Criterion | Marks | Status | Acceptance check and evidence |
+| --- | --- | ---: | --- | --- |
+| TB-001 | Board and tickets | 10 | Local | Work is tracked on this board with acceptance checks and evidence. The assessor will decide whether this local format satisfies the ticketing criterion. |
+| TB-002 | Terraform AWS infrastructure | 15 | Verified | Stage 1 refresh returned no drift. EKS 1.32 is ACTIVE with two Ready nodes and the app image is present in ECR. |
+| TB-003 | NGINX Ingress Controller | 10 | Verified | The Helm release is deployed. CA-validated requests returned HTTP 200 through the private ingress for the dashboard and APIs. |
+| TB-004 | Prometheus and Grafana | 15 | Verified | Prometheus returned host, container, object and app metrics. Grafana returned all five dashboards by UID and each checked panel query returned live data. |
+| TB-005 | Pipeline 1 Terraform | 10 | Verified | The earlier Stage 1 plan and apply passed. The rebuilt environment's Stage 1 CI apply failed. Its Stage 2 bootstrap and full apply passed. [Job records](docs/screenshots/pipelines/WORKFLOW-RUNS.md) |
+| TB-006 | Pipeline 2 security, Docker, Kubernetes | 30 | Verified | Application tests, Checkov and Trivy scans, ECR push, signing, GitOps update and post-deployment verification passed. [Successful release](https://github.com/Faiz425/FinGuard-EKS/actions/runs/47151090689) |
+| TB-007 | Argo CD | 15 | Verified | Argo CD uses the private repository with a read-only deploy key. FinGuard reports Synced and Healthy. |
+| TB-008 | Architecture | 10 | Documented | Deployment, traffic, DNS, monitoring and ownership diagrams reflect the live staged design. |
+| TB-009 | Helm | 10 | Verified | Lint and rendered-manifest scans passed, Argo CD synced the application, and its workload bound the encrypted workspace claim. [Live infrastructure evidence](docs/screenshots/infrastructure/aws-eks-live-verification.txt) |
+| TB-010 | cert-manager | 10 | Verified | Both issuers and the development CA are Ready. The Ingress certificate is Ready and verified with its CA over HTTPS. |
+| TB-011 | ExternalDNS | 10 | Verified | ExternalDNS published the private Route 53 A alias and TXT record. FinGuard resolved to private addresses inside EKS. |
 
-## Progress Tracking
-
-- **Overall Status**: 13/15 tickets complete (87%), 1 in progress, 1 pending
-- **Completed**: All infrastructure, CI/CD, security, and documentation tasks
-- **In Progress**: PROJECT_BOARD.md creation (this file)
-- **Pending**: End-to-end AWS deployment validation
-
-## Next Steps
-
-1. **Complete PROJECT_BOARD.md** — Add ticket tracking mechanism and progress updates
-2. **End-to-End Validation** — Run local Terraform validation, verify all modules compose correctly
-3. **AWS Deployment Test** (controlled window) — Deploy, verify ArgoCD sync, validate application access
-4. **Cleanup** — `terraform destroy` after validation window per budget guardrails
-
-## Criteria Mapping
-
-| Marking Criterion | Points | Evidence |
-|-------------------|--------|----------|
-| Board / Tickets | 10/10 | This file (PROJECT_BOARD.md) |
-| Terraform for AWS Infra | 15/15 | `infra/modules/`, `infra/envs/dev/main.tf` |
-| NGINX Ingress Controller | 10/10 | `infra/modules/nginx-ingress-controller/` |
-| Monitoring Setup | 15/15 | `infra/modules/monitoring/` |
-| Pipeline 1: Terraform | 10/10 | `.github/workflows/pipeline1-terraform.yaml` |
-| Pipeline 2: Security, Docker, K8s | 30/30 | `.github/workflows/pipeline2-security-docker-k8s.yaml` |
-| **Subtotal (Required)** | **100/100** | |
-| Architecture (Bonus) | 10/10 | `docs/ARCHITECTURE.md` |
-| Helm (Bonus) | 10/10 | `deploy/helm/finguard/` |
-| CertManager (Bonus) | 10/10 | `infra/modules/cert-manager/` |
-| ExternalDNS (Bonus) | 10/10 | `infra/modules/external-dns/` |
-| ArgoCD Integration (Bonus) | 15/15 | `infra/modules/argocd/`, `deploy/argocd/` |
-| **Subtotal (Bonus)** | **55/55** | |
-| **Total** | **150/150** | |
+The listed criteria total 145 points. The rubric states 150 points.

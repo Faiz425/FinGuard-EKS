@@ -1,0 +1,179 @@
+﻿FinGuard live infrastructure verification
+2026-12-03 18:03:20 UTC
+Context: arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev
+
+> aws eks describe-cluster --name finguard-dev --region eu-west-2 --query cluster.{Name:name,Status:status,Version:version,Created:createdAt,VPC:resourcesVpcConfig.vpcId} --output json
+{
+    "Name": "finguard-dev",
+    "Status": "ACTIVE",
+    "Version": "1.32",
+    "Created": "2026-12-03T14:47:24.960000+00:00",
+    "VPC": "vpc-0485649059c0957f8"
+}
+
+
+> aws eks list-nodegroups --cluster-name finguard-dev --region eu-west-2 --output json
+{
+    "nodegroups": [
+        "primary"
+    ]
+}
+
+
+> aws ec2 describe-instances --region eu-west-2 --filters Name=vpc-id,Values=vpc-0485649059c0957f8 Name=instance-state-name,Values=pending,running,stopping,stopped --query Reservations[].Instances[].{Instance:InstanceId,State:State.Name,PrivateIP:PrivateIpAddress,Type:InstanceType} --output table
+---------------------------------------------------------------
+|                      DescribeInstances                      |
++----------------------+-------------+----------+-------------+
+|       Instance       |  PrivateIP  |  State   |    Type     |
++----------------------+-------------+----------+-------------+
+|  i-09c43402004eca2d2 |  10.0.2.185 |  running |  t3.medium  |
+|  i-0f13a80c19a28c384 |  10.0.1.133 |  running |  t3.medium  |
++----------------------+-------------+----------+-------------+
+
+
+> aws elbv2 describe-load-balancers --region eu-west-2 --query LoadBalancers[?VpcId=='vpc-0485649059c0957f8'].{Name:LoadBalancerName,Type:Type,Scheme:Scheme,State:State.Code,DNS:DNSName} --output json
+[
+    {
+        "Name": "afc653ef9aff44e1490a63f8fad04856",
+        "Type": "network",
+        "Scheme": "internal",
+        "State": "active",
+        "DNS": "afc653ef9aff44e1490a63f8fad04856-5b2e9c485ac1f198.elb.eu-west-2.amazonaws.com"
+    }
+]
+
+
+> aws ecr describe-repositories --region eu-west-2 --query repositories[?starts_with(repositoryName, 'finguard')].{Name:repositoryName,Mutability:imageTagMutability,ScanOnPush:imageScanningConfiguration.scanOnPush,Encryption:encryptionConfiguration.encryptionType} --output json
+[
+    {
+        "Name": "finguard-dev-app",
+        "Mutability": "MUTABLE",
+        "ScanOnPush": true,
+        "Encryption": "AES256"
+    }
+]
+
+
+> aws route53 list-hosted-zones-by-name --dns-name finguard.local --query HostedZones[?Name=='finguard.local.'].{Name:Name,Private:Config.PrivateZone,Records:ResourceRecordSetCount} --output json
+[
+    {
+        "Name": "finguard.local.",
+        "Private": true,
+        "Records": 4
+    }
+]
+
+
+> aws route53 get-hosted-zone --id /hostedzone/Z05303583NQII8T7GNR5B --query {Name:HostedZone.Name,Private:HostedZone.Config.PrivateZone,VPCs:VPCs} --output json
+{
+    "Name": "finguard.local.",
+    "Private": true,
+    "VPCs": [
+        {
+            "VPCRegion": "eu-west-2",
+            "VPCId": "vpc-0485649059c0957f8"
+        }
+    ]
+}
+
+
+> aws route53 list-resource-record-sets --hosted-zone-id /hostedzone/Z05303583NQII8T7GNR5B --query ResourceRecordSets[?Type=='A' || Type=='TXT'] --output json
+[
+    {
+        "Name": "finguard.local.",
+        "Type": "A",
+        "AliasTarget": {
+            "HostedZoneId": "ZD4D7Y8KGAS4G",
+            "DNSName": "afc653ef9aff44e1490a63f8fad04856-5b2e9c485ac1f198.elb.eu-west-2.amazonaws.com.",
+            "EvaluateTargetHealth": true
+        }
+    },
+    {
+        "Name": "finguard.local.",
+        "Type": "TXT",
+        "TTL": 300,
+        "ResourceRecords": [
+            {
+                "Value": "\"heritage=external-dns,external-dns/owner=finguard-dev,external-dns/resource=ingress/finguard/finguard\""
+            }
+        ]
+    }
+]
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s get nodes -o wide
+NAME                                       STATUS   ROLES    AGE    VERSION               INTERNAL-IP   EXTERNAL-IP      OS-IMAGE         KERNEL-VERSION                  CONTAINER-RUNTIME
+ip-10-0-1-133.eu-west-2.compute.internal   Ready    <none>   160m   v1.32.9-eks-ecaa3a6   10.0.1.133    [omitted]      Amazon Linux 2   5.10.245-245.983.amzn2.x86_64   containerd://1.7.29
+ip-10-0-2-185.eu-west-2.compute.internal   Ready    <none>   160m   v1.32.9-eks-ecaa3a6   10.0.2.185    [omitted]   Amazon Linux 2   5.10.245-245.983.amzn2.x86_64   containerd://1.7.29
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s get pods,deploy,svc,ingress,pvc,servicemonitor -n finguard
+NAME                          READY   STATUS    RESTARTS   AGE
+pod/finguard-d59fc97c-sdm89   1/1     Running   0          69m
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/finguard   1/1     1            1           69m
+
+NAME               TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)   AGE
+service/finguard   ClusterIP   172.20.61.114   <none>        80/TCP    69m
+
+NAME                                 CLASS   HOSTS            ADDRESS                                                                         PORTS     AGE
+ingress.networking.k8s.io/finguard   nginx   finguard.local   afc653ef9aff44e1490a63f8fad04856-5b2e9c485ac1f198.elb.eu-west-2.amazonaws.com   80, 443   69m
+
+NAME                                       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS                  VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/finguard-workspace   Bound    pvc-38d17c1b-9385-4c75-979e-d08a48d5d789   1Gi        RWOP           finguard-finguard-workspace   <unset>                 69m
+
+NAME                                            AGE
+servicemonitor.monitoring.coreos.com/finguard   69m
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s get clusterissuer,certificate -A
+NAME                                              READY   AGE
+clusterissuer.cert-manager.io/ca-issuer           True    115m
+clusterissuer.cert-manager.io/selfsigned-issuer   True    115m
+
+NAMESPACE      NAME                                           READY   SECRET             AGE
+cert-manager   certificate.cert-manager.io/finguard-root-ca   True    finguard-root-ca   115m
+finguard       certificate.cert-manager.io/finguard-tls       True    finguard-tls       69m
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s get storageclass finguard-finguard-workspace -o custom-columns=NAME:.metadata.name,PROVISIONER:.provisioner,TYPE:.parameters.type,ENCRYPTED:.parameters.encrypted,RECLAIM:.reclaimPolicy,BINDING:.volumeBindingMode
+NAME                          PROVISIONER       TYPE   ENCRYPTED   RECLAIM   BINDING
+finguard-finguard-workspace   ebs.csi.aws.com   gp3    true        Retain    WaitForFirstConsumer
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s get pv pvc-38d17c1b-9385-4c75-979e-d08a48d5d789 -o custom-columns=NAME:.metadata.name,STATUS:.status.phase,CLAIM:.spec.claimRef.name,RECLAIM:.spec.persistentVolumeReclaimPolicy,EBS:.spec.csi.volumeHandle
+NAME                                       STATUS   CLAIM                RECLAIM   EBS
+pvc-38d17c1b-9385-4c75-979e-d08a48d5d789   Bound    finguard-workspace   Retain    vol-025dd6e69ed1dbffd
+
+
+> aws ec2 describe-volumes --region eu-west-2 --volume-ids vol-025dd6e69ed1dbffd --query Volumes[].{Id:VolumeId,State:State,Type:VolumeType,GiB:Size,Encrypted:Encrypted,AZ:AvailabilityZone} --output json
+[
+    {
+        "Id": "vol-025dd6e69ed1dbffd",
+        "State": "in-use",
+        "Type": "gp3",
+        "GiB": 1,
+        "Encrypted": true,
+        "AZ": "eu-west-2b"
+    }
+]
+
+
+> helm --kube-context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev list -A
+NAME                 	NAMESPACE    	REVISION	UPDATED                              	STATUS  	CHART                       	APP VERSION
+argocd               	argocd       	1       	2026-12-03 15:59:10.163536 +0000 UTC 	deployed	argo-cd-7.7.12              	v2.13.2
+cert-manager         	cert-manager 	1       	2026-12-03 16:00:17.4293652 +0000 UTC	deployed	cert-manager-v1.16.1        	v1.16.1
+external-dns         	external-dns 	1       	2026-12-03 16:01:12.0693142 +0000 UTC	deployed	external-dns-1.15.0         	0.15.0
+ingress-nginx        	ingress-nginx	1       	2026-12-03 15:58:59.8453989 +0000 UTC	deployed	ingress-nginx-4.11.3        	1.11.3
+kube-prometheus-stack	monitoring   	1       	2026-12-03 15:59:43.4401726 +0000 UTC	deployed	kube-prometheus-stack-67.0.0	v0.79.0
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s -n argocd get application finguard -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISION:.status.sync.revision,REPO:.spec.source.repoURL,PATH:.spec.source.path
+NAME       SYNC     HEALTH    REVISION                                   REPO                                      PATH
+finguard   Synced   Healthy   323cfdc254727a75517a5b533f8f38d8a98a0308   git@github.com:Faiz425/FinGuard-EKS.git   deploy/helm/finguard
+
+
+> kubectl --context arn:aws:eks:eu-west-2:113462084471:cluster/finguard-dev --request-timeout=10s -n finguard get deployment finguard -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image,READY:.status.readyReplicas,LIVENESS:.spec.template.spec.containers[*].livenessProbe.httpGet.path,READINESS:.spec.template.spec.containers[*].readinessProbe.httpGet.path
+NAME       IMAGE                                                                                                                                   READY   LIVENESS   READINESS
+finguard   113462084471.dkr.ecr.eu-west-2.amazonaws.com/finguard-dev-app@sha256:a9071441d9570532e31b2f04ea90e3ca68f823562751cd5184f66bb4149db7bb   1       /health    /ready

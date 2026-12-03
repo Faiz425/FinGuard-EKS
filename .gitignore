@@ -25,20 +25,42 @@ kubeconfig.*
 Thumbs.db
 .vscode/
 .idea/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+/.finguard/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.log
+*.trace
+build/
+dist/
+*.egg-info/
 
 # Terraform generated files and sensitive local data
 **/.terraform/
 **/*.tfstate
 **/*.tfstate.*
 **/tfplan*
-**/terraform.tfvars
+/infra/bootstrap/$plan
+*.tfvars
+*.tfvars.json
+!*.example.tfvars
+!*.example.tfvars.json
 infra/bootstrap-github-actions/bootstrap-state-backup.json
-infra/envs-dev/**/stage1.tfvars
 # GitHub Actions Runner - preserved on disk but not tracked by git
 actions-runner/
 
 # Local Terraform inputs, state exports and rendered values
-**/terraform.tfvars.backup-*
+*.tfvars.backup-*
 **/*-state-backup.json
 **/.monitoring-values.yaml
 **/.argocd-values.yaml
