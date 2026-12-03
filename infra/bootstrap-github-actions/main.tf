@@ -347,7 +347,6 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           "ec2:CreateSubnet",
           "ec2:CreateInternetGateway",
           "ec2:CreateRouteTable",
-          "ec2:CreateRoute",
           "ec2:CreateSecurityGroup",
           "ec2:CreateVpcEndpoint",
           "ec2:CreateTags"
@@ -366,10 +365,33 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
           }
         }
       },
+      # EC2 authorizes existing parent resources separately from the new tagged resource.
+      {
+        Sid    = "VPCCreateInProjectNetwork"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateSubnet",
+          "ec2:CreateRouteTable",
+          "ec2:CreateSecurityGroup",
+          "ec2:CreateVpcEndpoint"
+        ]
+        Resource = [
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:vpc/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:subnet/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:route-table/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:security-group/*"
+        ]
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
       {
         Sid    = "VPCManage"
         Effect = "Allow"
         Action = [
+          "ec2:CreateRoute",
           "ec2:DeleteVpc",
           "ec2:DeleteSubnet",
           "ec2:DeleteInternetGateway",
@@ -528,15 +550,42 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid      = "EKSCreateCluster"
+        Effect   = "Allow"
+        Action   = ["eks:CreateCluster"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion"    = "eu-west-2"
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
         Sid    = "EKSCreate"
         Effect = "Allow"
         Action = [
-          "eks:CreateCluster",
           "eks:CreateNodegroup",
           "eks:CreateAddon",
           "eks:TagResource"
         ]
         Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid    = "EKSTagFinGuardResources"
+        Effect = "Allow"
+        Action = ["eks:TagResource"]
+        Resource = [
+          "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev",
+          "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:nodegroup/finguard-dev/*",
+          "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:addon/finguard-dev/*",
+          "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:access-entry/finguard-dev/*"
+        ]
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -696,6 +745,12 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
         ]
       },
       {
+        Sid      = "UpdateExistingEBSRoleTrust"
+        Effect   = "Allow"
+        Action   = ["iam:UpdateAssumeRolePolicy", "iam:UpdateRole"]
+        Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-ebs-csi-driver"
+      },
+      {
         Sid      = "IAMPassRole"
         Effect   = "Allow"
         Action   = ["iam:PassRole"]
@@ -725,7 +780,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_ecr" {
           "ecr:CreateRepository",
           "ecr:TagResource"
         ]
-        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-app"
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -744,10 +799,10 @@ resource "aws_iam_policy" "github_actions_tf_apply_ecr" {
           "ecr:SetRepositoryPolicy",
           "ecr:DeleteRepositoryPolicy"
         ]
-        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-app"
         Condition = {
           StringEquals = {
-            "aws:RequestTag/Project" = "finguard"
+            "aws:ResourceTag/Project" = "finguard"
           }
         }
       },
@@ -767,7 +822,7 @@ resource "aws_iam_policy" "github_actions_tf_apply_ecr" {
           "ecr:ListImages",
           "ecr:ListTagsForResource"
         ]
-        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
+        Resource = "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev-app"
       },
       {
         Sid      = "ECRDescribeAppRepo"
@@ -878,16 +933,23 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Resource = "arn:aws:route53:::hostedzone/*"
       },
       {
-        Sid    = "KMSCreate"
-        Effect = "Allow"
-        Action = [
-          "kms:CreateKey",
-          "kms:TagResource",
-          "kms:PutKeyPolicy",
-          "kms:CreateAlias",
-          "kms:CreateGrant"
-        ]
-        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+        Sid      = "KMSCreate"
+        Effect   = "Allow"
+        Action   = ["kms:CreateKey"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion"        = "eu-west-2"
+            "aws:RequestTag/Project"      = "finguard"
+            "aws:RequestTag/Environment" = "dev"
+          }
+        }
+      },
+      {
+        Sid      = "KMSCreateTags"
+        Effect   = "Allow"
+        Action   = ["kms:TagResource"]
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
         Condition = {
           StringEquals = {
             "aws:RequestTag/Project" = "finguard"
@@ -898,23 +960,39 @@ resource "aws_iam_policy" "github_actions_tf_apply_state" {
         Sid    = "KMSManage"
         Effect = "Allow"
         Action = [
-          "kms:DeleteKey",
           "kms:ScheduleKeyDeletion",
           "kms:EnableKeyRotation",
           "kms:DisableKeyRotation",
           "kms:CreateAlias",
           "kms:DeleteAlias",
-          "kms:Encrypt",
-          "kms:Decrypt",
-          "kms:GenerateDataKey",
           "kms:TagResource",
           "kms:UntagResource",
           "kms:PutKeyPolicy"
         ]
-        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:*"
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
         Condition = {
           StringEquals = {
-            "aws:RequestTag/Project" = "finguard"
+            "aws:ResourceTag/Project" = "finguard"
+          }
+        }
+      },
+      {
+        Sid      = "KMSManageFinGuardAlias"
+        Effect   = "Allow"
+        Action   = ["kms:CreateAlias", "kms:DeleteAlias"]
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:alias/finguard-dev-eks-secrets"
+      },
+      {
+        Sid      = "KMSGrantForEKS"
+        Effect   = "Allow"
+        Action   = ["kms:CreateGrant"]
+        Resource = "arn:aws:kms:eu-west-2:${data.aws_caller_identity.current.account_id}:key/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = "finguard"
+          }
+          Bool = {
+            "kms:GrantIsForAWSResource" = "true"
           }
         }
       },
