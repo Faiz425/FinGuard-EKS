@@ -747,8 +747,14 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
       {
         Sid      = "UpdateExistingEBSRoleTrust"
         Effect   = "Allow"
-        Action   = ["iam:UpdateAssumeRolePolicy", "iam:UpdateRole"]
+        Action   = ["iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription"]
         Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-ebs-csi-driver"
+      },
+      {
+        Sid      = "ReadEKSNodegroupServiceRole"
+        Effect   = "Allow"
+        Action   = ["iam:GetRole"]
+        Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup"
       },
       {
         Sid      = "IAMPassRole"
