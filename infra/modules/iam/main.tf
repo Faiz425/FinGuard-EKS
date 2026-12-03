@@ -94,7 +94,8 @@ data "aws_iam_policy_document" "irsa_trust" {
 resource "aws_iam_role" "irsa" {
   for_each = local.service_accounts
 
-  name               = "${var.project_name}-${var.environment}-${each.key}"
+  # Preserve the existing EBS CSI role name to avoid an unnecessary IAM replacement.
+  name               = "${var.project_name}-${var.environment}-${each.key == "ebs_csi_driver" ? "ebs-csi-driver" : each.key}"
   description        = "IRSA role for ${each.key} (${each.value.namespace}:${each.value.name})"
   assume_role_policy = data.aws_iam_policy_document.irsa_trust[each.key].json
   tags               = local.common_tags
