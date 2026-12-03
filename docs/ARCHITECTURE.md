@@ -1,10 +1,10 @@
 # FinGuard architecture
 
-The diagrams describe the FinGuard development architecture in `eu-west-2`. The rebuilt environment was verified on 3 December 2026. It had two Ready workers and one Ready application pod using a bound 1 GiB encrypted gp3 volume. Database-backed readiness returned HTTP 200. Workspace recovery through a pod replacement remains untested. [Assessment evidence](ASSESSMENT.md)
+FinGuard runs in a development EKS environment in `eu-west-2`. Live verification showed two Ready workers and one Ready application pod using a bound 1 GiB encrypted gp3 volume with a working database readiness check. Workspace recovery through a pod replacement remains untested. [Verification record](VERIFICATION.md)
 
 ## AWS infrastructure and request routing
 
-![FinGuard AWS, VPC and EKS topology in eu-west-2](diagrams/aws-infrastructure.png)
+![FinGuard AWS, VPC and EKS topology in eu-west-2](diagrams/finguard-architecture.png)
 
 The [Stage 1 root](../infra/envs/dev/stage1-aws/main.tf) provisions Amazon VPC, EKS, a managed EC2 node group, ECR, IAM, EKS access entries and the EBS CSI add-on. The cluster version is pinned to EKS 1.32. Its private API serves in-VPC clients, and configured CIDRs restrict the public API. The two desired `t3.medium` workers are placed in the public subnets for outbound connectivity. The diagram shows the two eligible zones. Node placement is managed by EKS.
 
@@ -15,7 +15,11 @@ The [Stage 1 root](../infra/envs/dev/stage1-aws/main.tf) provisions Amazon VPC, 
 
 The `10.0.0.0/16` VPC uses an internet gateway for public subnets. The private route table uses the S3 gateway endpoint, and the private subnets host interface endpoints for ECR API, ECR Docker Registry, CloudWatch Logs and EC2. The development root uses the module's disabled NAT default. Cluster, node and endpoint security groups control access at their respective boundaries. [VPC variables and resources](../infra/modules/vpc/)
 
-A VPC client queries the private Route 53 zone and reaches the internal Network Load Balancer. NGINX terminates TLS and forwards to the FinGuard ClusterIP Service. cert-manager issues the ingress certificate from the development CA, and ExternalDNS uses a service-account IAM role to reconcile the private alias and TXT ownership records. The hosted zone is an AWS service associated with the VPC. The EKS workload boundary is logical and spans the worker subnets. [Ingress module](../infra/modules/nginx-ingress-controller/) · [cert-manager](../infra/modules/cert-manager/) · [ExternalDNS](../infra/modules/external-dns/)
+An authorised VPC client resolves `finguard.local` through the private Route 53 zone, then sends HTTPS traffic to the internal Network Load Balancer. The NLB has one attachment in each private subnet. NGINX terminates TLS and forwards to the FinGuard ClusterIP Service. The hosted zone is associated with the VPC. The EKS workload boundary spans the managed workers. [Ingress module](../infra/modules/nginx-ingress-controller/) · [Live infrastructure evidence](screenshots/infrastructure/aws-eks-live-verification.txt)
+
+Laptop access follows a different path. The local hosts file resolves the name to loopback, and `kubectl port-forward` tunnels the request over the EKS API to the ingress Service. The local URL is `https://finguard.local:8444`. The certificate chains to the private development CA. [Deployment and access](DEPLOYMENT.md#verify-and-access-the-deployment)
+
+The EKS control plane uses a customer-managed KMS key for Kubernetes Secret encryption. The S3 bootstrap sets SSE-KMS as the bucket default. The two Terraform state objects checked used SSE-S3 encryption, and the development ECR repository uses AES-256. [EKS encryption configuration](../infra/modules/eks/main.tf) · [S3 bootstrap](../infra/bootstrap/main.tf) · [ECR configuration](../infra/modules/ecr/main.tf)
 
 ## Delivery and resource ownership
 
@@ -23,7 +27,7 @@ A VPC client queries the private Route 53 zone and reaches the internal Network 
 
 The S3 bootstrap enables encryption, versioning and blocked public access. Each staged root uses its own state key and S3 lock file. Pipeline 1 validates Terraform and scans with Checkov. Stage 1 creates resources and records outputs consumed by Stage 2. Stage 2 uses the live cluster endpoint and CA and bootstraps Helm releases before full planning of custom resources. The Windows runner is used for Stage 2 cluster operations. [State bootstrap](../infra/bootstrap/) · [Stage 2 root](../infra/envs/dev/stage2-k8s/main.tf) · [Pipeline 1](../.github/workflows/pipeline1-terraform.yaml)
 
-Pipeline 2 runs application tests and gates promotion on Checkov and Trivy. It pushes the candidate to ECR before scanning by digest, signs the scanned image and writes the digest into Helm values. Argo CD reads the chart from the private GitHub repository over SSH with a read-only deploy key. The Windows runner verifies Argo CD health and sync, the deployed image digest, rollout and service checks. [Pipeline 2](../.github/workflows/pipeline2-security-docker-k8s.yaml) · [Verified application rollout](https://github.com/Faiz425/FinGuard-EKS/actions/runs/47151090689)
+Pipeline 2 runs application tests and gates promotion on Checkov and Trivy. It pushes the candidate to ECR before scanning by digest, signs the scanned image and writes the digest into Helm values. Argo CD pulls the chart over read-only SSH and reconciles it. EKS workers pull the pinned image from ECR. The Windows runner verifies Argo CD health and sync, image digest, rollout, health and readiness. [Verified workflow runs](screenshots/pipelines/WORKFLOW-RUNS.md)
 
 | Owner | Managed resources |
 | --- | --- |
@@ -32,9 +36,11 @@ Pipeline 2 runs application tests and gates promotion on Checkov and Trivy. It p
 | Argo CD | Application namespace and rendered FinGuard workload resources from the chart |
 | ExternalDNS and cert-manager | Private DNS records and the application TLS certificate respectively |
 
-## Application and persistence
+## Kubernetes platform and persistence
 
-![FinGuard browser, Flask routes, authentication, rule engines, incidents, SQLite and metrics](diagrams/application-architecture.png)
+![FinGuard Kubernetes platform showing namespaces, request routing, TLS, monitoring and EBS](diagrams/kubernetes-platform.png)
+
+The application Ingress defines the hostname, TLS Secret and routing to the Service. The ingress controller handles the connection. cert-manager uses a private CA ClusterIssuer to issue the `finguard-tls` Secret consumed by NGINX. ExternalDNS watches Ingress status and uses IRSA to write the private Route 53 alias and TXT ownership record. [cert-manager](../infra/modules/cert-manager/) · [ExternalDNS](../infra/modules/external-dns/)
 
 The [Flask module](../app/app.py) serves the browser assets, public fixture APIs, probes and a workspace API. Authentication uses scrypt passphrase hashes and server-side session records. Mutations require an authorised session, an appropriate role and a CSRF token. Workspace data is keyed by user. Fraud rules score synthetic payments and can correlate preceding telemetry for the same account. Cyber event rules evaluate synthetic observations. The Simulation Lab generates these inputs and records the resulting payments, events and cases. Incident actions write notes, status changes and audit entries.
 
@@ -44,7 +50,7 @@ For the local console, the [PowerShell launcher](../scripts/start-finguard.ps1) 
 
 The monitoring chart provides Prometheus, Grafana, kube-state-metrics and node exporter. Prometheus also collects kubelet series and scrapes FinGuard through its ServiceMonitor. Grafana's provisioned dashboards query cluster, node, pod, namespace and app data. The interval and endpoint are declared in the chart. The app exposes request counts by endpoint, method and status, a latency histogram, and sample transaction and balance gauges. Those two gauges represent the compatibility fixtures. [Monitoring module](../infra/modules/monitoring/) · [FinGuard ServiceMonitor](../deploy/helm/finguard/templates/servicemonitor.yaml)
 
-The historic deployment used ephemeral monitoring storage in development. A subsequent environment would need its own retention and recovery decisions. The direct API, deployment and connectivity observations are in the [assessment evidence](ASSESSMENT.md).
+Development monitoring uses ephemeral storage. The [verification record](VERIFICATION.md) captures API, deployment and connectivity observations.
 
 ## Diagram sources
 

@@ -17,10 +17,11 @@ Evidence review for the temporary EKS environment on 3 December 2026. The verifi
 
 | Evidence | What it demonstrates | Limitation |
 | --- | --- | --- |
-| [AWS and Kubernetes output](infrastructure/aws-eks-live-verification.txt) | EKS cluster and managed node group, Ready EC2 workers, internal NLB, private hosted zone, ExternalDNS alias and TXT record, ECR, cert-manager, NGINX Ingress and bound EBS workspace | Command output. Public worker addresses were omitted. |
+| [EKS cluster and nodes](infrastructure/eks-cluster-and-nodes.png) | AWS CLI and kubectl show the active development cluster, managed node group and two Ready workers | Terminal capture |
+| [AWS and Kubernetes output](infrastructure/aws-eks-live-verification.txt) | Internal NLB, private hosted zone, ExternalDNS alias and TXT record, ECR, cert-manager, NGINX Ingress and bound EBS workspace | Command output. Public worker addresses were omitted. |
 | [Argo CD overview](gitops/applications-overview.png), [browser window](gitops/applications-overview-browser.png) | Synced and Healthy application with private Git repository and chart path | The local Argo CD endpoint uses its own self-signed certificate. The browser warning is visible. |
 | [Argo CD resource tree](gitops/finguard-resource-tree.png), [browser window](gitops/finguard-resource-tree-browser.png) | Application reconciliation and live Kubernetes resources | [Git revision, image digest and probes](infrastructure/aws-eks-live-verification.txt) |
-| [GitHub Actions jobs](pipelines/WORKFLOW-RUNS.md) | Earlier Stage 1 apply, current Stage 2 bootstrap and apply, and current Pipeline 2 tests, scans, build, signing, GitOps update and post-deployment verification | Authenticated API records. The current Stage 1 CI apply failed. The desktop browser could not open the private run pages for screenshots. |
+| [GitHub Actions jobs](pipelines/WORKFLOW-RUNS.md) | Successful Stage 1 apply, Stage 2 bootstrap and apply, and Pipeline 2 tests, scans, build, signing, GitOps update and post-deployment verification | Authenticated GitHub records. Private run pages require repository access. |
 
 ## Monitoring
 

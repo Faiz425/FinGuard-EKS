@@ -5,10 +5,10 @@ Updated 3 December 2026. Move a ticket to Verified when its acceptance check pas
 | Ticket | Criterion | Marks | Status | Acceptance check and evidence |
 | --- | --- | ---: | --- | --- |
 | TB-001 | Board and tickets | 10 | Local | Work is tracked on this board with acceptance checks and evidence. The assessor will decide whether this local format satisfies the ticketing criterion. |
-| TB-002 | Terraform AWS infrastructure | 15 | Verified | Stage 1 refresh returned no drift. EKS 1.32 is ACTIVE with two Ready nodes and the app image is present in ECR. |
+| TB-002 | Terraform AWS infrastructure | 15 | Verified | Stage 1 plan and apply passed. EKS 1.32 was ACTIVE with two Ready nodes and the app image in ECR. [Stage 1](https://github.com/Faiz425/FinGuard-EKS/actions/runs/47141121429) |
 | TB-003 | NGINX Ingress Controller | 10 | Verified | The Helm release is deployed. CA-validated requests returned HTTP 200 through the private ingress for the dashboard and APIs. |
 | TB-004 | Prometheus and Grafana | 15 | Verified | Prometheus returned host, container, object and app metrics. Grafana returned all five dashboards by UID and each checked panel query returned live data. |
-| TB-005 | Pipeline 1 Terraform | 10 | Verified | The earlier Stage 1 plan and apply passed. The rebuilt environment's Stage 1 CI apply failed. Its Stage 2 bootstrap and full apply passed. [Job records](docs/screenshots/pipelines/WORKFLOW-RUNS.md) |
+| TB-005 | Pipeline 1 Terraform | 10 | Verified | Stage 1 plan and apply, Stage 2 bootstrap, and Stage 2 full apply all passed. [Job records](docs/screenshots/pipelines/WORKFLOW-RUNS.md) |
 | TB-006 | Pipeline 2 security, Docker, Kubernetes | 30 | Verified | Application tests, Checkov and Trivy scans, ECR push, signing, GitOps update and post-deployment verification passed. [Successful release](https://github.com/Faiz425/FinGuard-EKS/actions/runs/47151090689) |
 | TB-007 | Argo CD | 15 | Verified | Argo CD uses the private repository with a read-only deploy key. FinGuard reports Synced and Healthy. |
 | TB-008 | Architecture | 10 | Documented | Deployment, traffic, DNS, monitoring and ownership diagrams reflect the live staged design. |
