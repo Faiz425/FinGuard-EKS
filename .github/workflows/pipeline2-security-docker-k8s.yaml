@@ -255,7 +255,7 @@ jobs:
     runs-on: self-hosted
     defaults:
       run:
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 15
     needs: [gitops-update, docker-build-push]
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
@@ -291,7 +291,7 @@ jobs:
         run: kubectl version --request-timeout=15s
 
       - name: Verify Argo CD revision and deployment image
-        shell: bash
+        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
         env:
           EXPECTED_IMAGE: ${{ env.ECR_REGISTRY }}/finguard-dev-app@${{ needs.docker-build-push.outputs.image_digest }}
           EXPECTED_REVISION: ${{ needs.gitops-update.outputs.revision }}
