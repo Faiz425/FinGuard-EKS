@@ -1,15 +1,18 @@
 # FinGuard on Amazon EKS
 
-[![Amazon EKS](docs/assets/badges/amazon-eks.svg)](#architecture)
-[![Terraform](docs/assets/badges/terraform.svg)](#infrastructure-as-code)
-[![GitHub Actions](docs/assets/badges/github-actions.svg)](#cicd-and-gitops)
-[![Argo CD](docs/assets/badges/argo-cd.svg)](#cicd-and-gitops)
-[![Prometheus](docs/assets/badges/prometheus.svg)](#observability)
-[![Grafana](docs/assets/badges/grafana.svg)](#observability)
+[![AWS](https://img.shields.io/badge/AWS-232F3E?style=for-the-badge)](#architecture)
+[![Terraform](https://img.shields.io/badge/Terraform-232F3E?style=for-the-badge&logo=terraform&logoColor=white)](#infrastructure-as-code)
+[![Kubernetes](https://img.shields.io/badge/Kubernetes-232F3E?style=for-the-badge&logo=kubernetes&logoColor=white)](#architecture)
+[![Docker](https://img.shields.io/badge/Docker-232F3E?style=for-the-badge&logo=docker&logoColor=white)](#cicd-and-gitops)
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-232F3E?style=for-the-badge&logo=githubactions&logoColor=white)](#cicd-and-gitops)
 
-FinGuard is a financial risk and fraud simulation console for investigating synthetic payments and security incidents. I deployed it on Amazon EKS to build and verify the infrastructure, release and monitoring workflows around a private Kubernetes application.
+[![Argo CD](https://img.shields.io/badge/Argo_CD-232F3E?style=for-the-badge&logo=argo&logoColor=white)](#cicd-and-gitops)
+[![Helm](https://img.shields.io/badge/Helm-232F3E?style=for-the-badge&logo=helm&logoColor=white)](#infrastructure-as-code)
+[![Prometheus](https://img.shields.io/badge/Prometheus-232F3E?style=for-the-badge&logo=prometheus&logoColor=white)](#observability)
+[![Grafana](https://img.shields.io/badge/Grafana-232F3E?style=for-the-badge&logo=grafana&logoColor=white)](#observability)
+[![Python](https://img.shields.io/badge/Python-232F3E?style=for-the-badge&logo=python&logoColor=white)](#running-locally)
 
-I decommissioned the temporary AWS environment after verifying the deployment. The console still runs locally without an AWS account. [Run FinGuard locally](#running-locally) · [Deployment evidence](docs/screenshots/INDEX.md)
+FinGuard is a financial risk and fraud simulation console for investigating synthetic payments and practising incident response. I deployed it to Amazon EKS to verify private ingress, automated releases and monitoring. After verification I decommissioned the AWS environment. [Run the demo locally](#running-locally) · [View deployment evidence](docs/screenshots/INDEX.md)
 
 ## Engineering highlights
 
@@ -18,9 +21,19 @@ I decommissioned the temporary AWS environment after verifying the deployment. T
 - Validated the private TLS endpoint and confirmed database readiness on a single FinGuard replica with a bound, encrypted gp3 EBS volume.
 - Verified FinGuard's Prometheus scrape target and captured Grafana dashboards for application requests and Kubernetes resource usage.
 
+## Architecture
+
+![FinGuard EKS architecture with public worker subnets, private ingress, Argo CD and monitoring](docs/diagrams/finguard-architecture.png)
+
+The VPC spans two Availability Zones in London. EKS workers ran in public subnets and application traffic stayed private. An authorised VPC client resolved `finguard.local` through Route 53 and connected to an internal Network Load Balancer. NGINX terminated TLS and routed requests to the FinGuard Service. For the laptop demonstration I used the EKS API to forward the ingress Service to `https://finguard.local:8444`.
+
+Argo CD reconciled the FinGuard Helm chart from GitHub. Prometheus scraped the application’s `/metrics` endpoint through a ServiceMonitor and collected Kubernetes and node metrics. Grafana queried Prometheus for its dashboards. The single FinGuard pod stored its SQLite workspace on encrypted gp3 EBS.
+
+[Editable Draw.io](docs/diagrams/finguard-architecture.drawio) · [Vector SVG](docs/diagrams/finguard-architecture.svg) · [High-resolution PNG](docs/diagrams/finguard-architecture.png)
+
 ## Contents
 
-[Engineering highlights](#engineering-highlights) · [Application overview](#application-overview) · [Architecture](#architecture) · [Application showcase](#application-showcase) · [Technology stack](#technology-stack)
+[Engineering highlights](#engineering-highlights) · [Architecture](#architecture) · [Application overview](#application-overview) · [Application showcase](#application-showcase) · [Technology stack](#technology-stack)
 
 [Infrastructure as Code](#infrastructure-as-code) · [CI/CD and GitOps](#cicd-and-gitops) · [Security](#security) · [Observability](#observability) · [Engineering challenges](#engineering-challenges-and-solutions)
 
@@ -33,16 +46,6 @@ Start by registering a demo workspace. The dashboard shows payment activity, ris
 - **Run a simulation.** The Simulation Lab generates synthetic payments and security events for scenarios such as account takeover and authorised push payment fraud. It records the run and any cases raised by the detection rules.
 - **Investigate a payment.** Review how each rule contributed to a payment's risk score, examine related telemetry such as an unfamiliar login and record a simulated decision to approve, flag, hold or reject the payment.
 - **Respond to an incident.** Review the evidence and suggested response, assign the case, add investigation notes and record containment or resolution. The case timeline and workspace audit log record those actions.
-
-## Architecture
-
-![FinGuard on AWS showing two public-subnet EKS workers, an internal load balancer across two private subnets, Argo CD, Prometheus, Grafana and encrypted EBS](docs/diagrams/finguard-architecture.png)
-
-The VPC spans two Availability Zones in London. EKS workers ran in public subnets and application traffic stayed private. An authorised VPC client resolved `finguard.local` through Route 53 and connected to an internal Network Load Balancer. NGINX terminated TLS and routed requests to the FinGuard Service. For the laptop demonstration I used the EKS API to forward the ingress Service to `https://finguard.local:8444`.
-
-Argo CD reconciled the FinGuard Helm chart from GitHub. Prometheus scraped the application’s `/metrics` endpoint through a ServiceMonitor and collected Kubernetes and node metrics. Grafana queried Prometheus for its dashboards. The single FinGuard pod stored its SQLite workspace on encrypted gp3 EBS.
-
-[Editable AWS diagram](docs/diagrams/finguard-architecture.drawio) · [Vector diagram](docs/diagrams/finguard-architecture.svg) · [CI/CD and GitOps diagram](docs/diagrams/devsecops-delivery.svg) · [Kubernetes platform diagram](docs/diagrams/kubernetes-platform.svg) · [Architecture guide](docs/ARCHITECTURE.md)
 
 ## Application showcase
 
