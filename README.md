@@ -29,7 +29,6 @@ The VPC spans two Availability Zones in London. EKS workers ran in public subnet
 
 Argo CD reconciled the FinGuard Helm chart from GitHub. Prometheus scraped the application’s `/metrics` endpoint through a ServiceMonitor and collected Kubernetes and node metrics. Grafana queried Prometheus for its dashboards. The single FinGuard pod stored its SQLite workspace on encrypted gp3 EBS.
 
-[Editable Draw.io](docs/diagrams/finguard-architecture.drawio) · [Vector SVG](docs/diagrams/finguard-architecture.svg) · [High-resolution PNG](docs/diagrams/finguard-architecture.png)
 
 ## Contents
 
