@@ -16,4 +16,4 @@
 | TB-010 | cert-manager | 10 | Verified | Both issuers and the development CA reported Ready. The Ingress certificate was Ready and verified with its CA over HTTPS. |
 | TB-011 | ExternalDNS | 10 | Verified | ExternalDNS published the private Route 53 A alias and TXT record. FinGuard resolved to private addresses inside EKS. |
 
-The listed criteria total 145 points. The rubric states 150 points.
+
