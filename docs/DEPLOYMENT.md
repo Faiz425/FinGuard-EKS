@@ -1,6 +1,6 @@
 # Deploy FinGuard on EKS
 
-This guide follows the staged development deployment in `eu-west-2`. The configuration targets the project AWS account and state bucket. When deploying to a different account, review the backend bucket names, GitHub repository and OIDC trust, IAM role references, and EKS API allowlist together.
+This guide records how FinGuard was deployed in `eu-west-2`. The temporary environment was decommissioned after verification. To try the current demo, use the [standalone launcher](../README.md#running-locally). The configuration targets the project AWS account and state bucket. When deploying to a different account, review the backend bucket names, GitHub repository and OIDC trust, IAM role references, and EKS API allowlist together.
 
 ## Prerequisites
 

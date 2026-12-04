@@ -2,7 +2,7 @@
 
 Evidence review for the temporary EKS environment on 3 December 2026. The verified cluster was `finguard-dev` in `eu-west-2` and was ACTIVE during collection. Application data in the screenshots is fictional. The workstation used loopback port forwards to the EKS services.
 
-## Live application on EKS
+## Application on EKS
 
 | Evidence | What it demonstrates | Limitation |
 | --- | --- | --- |
@@ -17,11 +17,11 @@ Evidence review for the temporary EKS environment on 3 December 2026. The verifi
 
 | Evidence | What it demonstrates | Limitation |
 | --- | --- | --- |
-| [EKS cluster and nodes](infrastructure/eks-cluster-and-nodes.png) | AWS CLI and kubectl show the active development cluster, managed node group and two Ready workers | Terminal capture |
+| [EKS cluster and nodes](infrastructure/eks-cluster-and-nodes.png) | Historical AWS CLI and kubectl output for the development cluster, managed node group and two Ready workers | Terminal capture |
 | [AWS and Kubernetes output](infrastructure/aws-eks-live-verification.txt) | Internal NLB, private hosted zone, ExternalDNS alias and TXT record, ECR, cert-manager, NGINX Ingress and bound EBS workspace | Command output. Public worker addresses were omitted. |
 | [Argo CD overview](gitops/applications-overview.png), [browser window](gitops/applications-overview-browser.png) | Synced and Healthy application with private Git repository and chart path | The local Argo CD endpoint uses its own self-signed certificate. The browser warning is visible. |
 | [Argo CD resource tree](gitops/finguard-resource-tree.png), [browser window](gitops/finguard-resource-tree-browser.png) | Application reconciliation and live Kubernetes resources | [Git revision, image digest and probes](infrastructure/aws-eks-live-verification.txt) |
-| [GitHub Actions jobs](pipelines/WORKFLOW-RUNS.md) | Successful Stage 1 apply, Stage 2 bootstrap and apply, and Pipeline 2 tests, scans, build, signing, GitOps update and post-deployment verification | Authenticated GitHub records. Private run pages require repository access. |
+| [GitHub Actions jobs](pipelines/WORKFLOW-RUNS.md) | Successful Stage 1 apply, Stage 2 bootstrap and apply, and Pipeline 2 tests, scans, build, signing, GitOps update and post-deployment verification | GitHub records and [browser captures](pipelines/WORKFLOW-RUNS.md#browser-captures). Private run pages require repository access. |
 
 ## Monitoring
 
@@ -43,7 +43,7 @@ Evidence review for the temporary EKS environment on 3 December 2026. The verifi
 
 ## Standalone local console
 
-These earlier browser captures use a local SQLite workspace. The live EKS captures above document the cloud deployment.
+These earlier browser captures use a local SQLite workspace. The EKS captures above document the earlier cloud deployment.
 
 | Evidence | Application functionality |
 | --- | --- |
@@ -57,10 +57,6 @@ These earlier browser captures use a local SQLite workspace. The live EKS captur
 | [workspace-registration.png](workspace-registration.png) | Registration before the passphrase is entered |
 | [workspace-management.png](workspace-management.png) | Signed-in workspace identity and settings |
 
-## Teardown approval
+## Deployment status
 
-The [README](../../README.md), [architecture guide](../ARCHITECTURE.md), [assessment mapping](../ASSESSMENT.md) and [ticket board](../../PROJECT_BOARD.md) are available locally. All 12 application tests passed, and the Helm chart linted and rendered successfully. The assessor still needs to confirm acceptance of the local board and clarify the five-point difference between the supplied criteria and the stated rubric total. Recovery after a pod replacement remains untested.
-
-The Stage 1 and Stage 2 state keys were verified in the encrypted, versioned S3 backend. The cluster must remain available through Stage 2 destruction. The EBS workspace uses `Retain`, so the underlying FinGuard volume requires explicit verification and removal after the claim is released. The NLB belongs to the ingress controller Service. Stage 2 manages the Route 53 zone, so the destroy plan must account for that ownership and any records left by ExternalDNS before Stage 1 removes the VPC. Preserve both remote state versions and a secured backup until all dependent infrastructure is gone.
-
-The Windows hosts entry and FinGuard development root certificate were identified. The current public CA matched the Windows certificate thumbprint `8425F14BB3A2B7FD0FF846B51CAE17A499967EA6`. The self-hosted runner is registered to the FinGuard repository. Infrastructure destruction, local cleanup, billing checks and the final teardown report are pending approval.
+FinGuard was deployed and verified on EKS. The temporary environment was decommissioned after evidence capture and both staged Terraform states were emptied. The EKS browser, monitoring and command captures record the deployment while it was running. The [standalone launcher](../../README.md#running-locally) still runs the local demo.

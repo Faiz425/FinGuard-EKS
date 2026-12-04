@@ -33,3 +33,9 @@ The application and tests live in `app/`, Terraform in `infra/`, the deployed ch
 This portfolio update covers the README, architecture guide, assessment mapping, project board, editable diagrams, genuine deployment captures and local access scripts. It removes redundant downloads, duplicate wrappers and sensitive generated Terraform artefacts. The application, deployment configuration and CI workflows come from the synchronized branch. [Deployment evidence](screenshots/INDEX.md)
 
 The final verification covered 12 application tests, a local launch at [localhost:8080](http://localhost:8080), browser navigation and authentication, SQLite restart persistence, diagram rendering, relative Markdown links, Helm lint and rendering, and both staged Terraform roots. [Detailed verification](ASSESSMENT.md#portfolio-verification)
+
+## Portfolio release review
+
+The tracked tree was checked for Terraform state and binary plans, private keys and workspace databases. The worktree scan found one ignored local PEM key. Its path has no tracked file or Git history. The tracked text plan reviews, CA input and lock diagnostic are historical troubleshooting artefacts.
+
+A targeted history check confirmed that the removed Terraform plan contains embedded state and that both removed variable backups contain literal Grafana passwords. The repository remains private. Rotate any exposed credentials and remediate the relevant history before changing its visibility.

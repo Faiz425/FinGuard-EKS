@@ -1,6 +1,6 @@
 # FinGuard architecture
 
-FinGuard runs in a development EKS environment in `eu-west-2`. Live verification showed two Ready workers and one Ready application pod using a bound 1 GiB encrypted gp3 volume with a working database readiness check. Workspace recovery through a pod replacement remains untested. [Verification record](VERIFICATION.md)
+FinGuard ran in a temporary development EKS environment in `eu-west-2`. Live verification showed two Ready workers and one Ready application pod using a bound 1 GiB encrypted gp3 volume with a working database readiness check. The environment was decommissioned after evidence collection. Workspace recovery through a pod replacement remains untested. [Assessment verification](ASSESSMENT.md#portfolio-verification)
 
 ## AWS infrastructure and request routing
 
@@ -15,7 +15,7 @@ The [Stage 1 root](../infra/envs/dev/stage1-aws/main.tf) provisions Amazon VPC, 
 
 The `10.0.0.0/16` VPC uses an internet gateway for public subnets. The private route table uses the S3 gateway endpoint, and the private subnets host interface endpoints for ECR API, ECR Docker Registry, CloudWatch Logs and EC2. The development root uses the module's disabled NAT default. Cluster, node and endpoint security groups control access at their respective boundaries. [VPC variables and resources](../infra/modules/vpc/)
 
-An authorised VPC client resolves `finguard.local` through the private Route 53 zone, then sends HTTPS traffic to the internal Network Load Balancer. The NLB has one attachment in each private subnet. NGINX terminates TLS and forwards to the FinGuard ClusterIP Service. The hosted zone is associated with the VPC. The EKS workload boundary spans the managed workers. [Ingress module](../infra/modules/nginx-ingress-controller/) · [Live infrastructure evidence](screenshots/infrastructure/aws-eks-live-verification.txt)
+An authorised VPC client resolves `finguard.local` through the private Route 53 zone, then sends HTTPS traffic to the internal Network Load Balancer. The NLB used both private subnets. The ingress controller Service created the internal TCP load balancer. NGINX terminates TLS and forwards to the FinGuard ClusterIP Service. The hosted zone is associated with the VPC. The EKS workload boundary spans the managed workers. [Ingress module](../infra/modules/nginx-ingress-controller/) · [Live infrastructure evidence](screenshots/infrastructure/aws-eks-live-verification.txt)
 
 Laptop access follows a different path. The local hosts file resolves the name to loopback, and `kubectl port-forward` tunnels the request over the EKS API to the ingress Service. The local URL is `https://finguard.local:8444`. The certificate chains to the private development CA. [Deployment and access](DEPLOYMENT.md#verify-and-access-the-deployment)
 
@@ -44,13 +44,13 @@ The application Ingress defines the hostname, TLS Secret and routing to the Serv
 
 The [Flask module](../app/app.py) serves the browser assets, public fixture APIs, probes and a workspace API. Authentication uses scrypt passphrase hashes and server-side session records. Mutations require an authorised session, an appropriate role and a CSRF token. Workspace data is keyed by user. Fraud rules score synthetic payments and can correlate preceding telemetry for the same account. Cyber event rules evaluate synthetic observations. The Simulation Lab generates these inputs and records the resulting payments, events and cases. Incident actions write notes, status changes and audit entries.
 
-For the local console, the [PowerShell launcher](../scripts/start-finguard.ps1) binds loopback and opens the SQLite database in `.finguard`. In the latest [workspace storage template](../deploy/helm/finguard/templates/workspace-storage.yaml), the EBS CSI driver provisions encrypted gp3 storage after pod scheduling. A `ReadWriteOncePod` claim lets both Gunicorn workers in the single serving pod share one database file. The `Recreate` rollout strategy briefly interrupts service, and the volume binds to the selected Availability Zone. Readiness checks database schema access. The persistent volume is retained when the claim is removed. Capturing or migrating data from the earlier per-pod temporary databases is separate from deploying the new chart. [EBS CSI documentation](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html) · [Kubernetes volume access modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes)
+For the local console, the [PowerShell launcher](../scripts/start-finguard.ps1) binds loopback and opens the SQLite database in `.finguard`. In the deployed [workspace storage template](../deploy/helm/finguard/templates/workspace-storage.yaml), the EBS CSI driver provisions encrypted gp3 storage after pod scheduling. A `ReadWriteOncePod` claim lets both Gunicorn workers in the single serving pod share one database file. The `Recreate` rollout strategy briefly interrupts service, and the volume binds to the selected Availability Zone. Readiness checks database schema access. The persistent volume is retained when the claim is removed. Capturing or migrating data from the earlier per-pod temporary databases is separate from deploying the new chart. [EBS CSI documentation](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html) · [Kubernetes volume access modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes)
 
 ## Observability
 
 The monitoring chart provides Prometheus, Grafana, kube-state-metrics and node exporter. Prometheus also collects kubelet series and scrapes FinGuard through its ServiceMonitor. Grafana's provisioned dashboards query cluster, node, pod, namespace and app data. The interval and endpoint are declared in the chart. The app exposes request counts by endpoint, method and status, a latency histogram, and sample transaction and balance gauges. Those two gauges represent the compatibility fixtures. [Monitoring module](../infra/modules/monitoring/) · [FinGuard ServiceMonitor](../deploy/helm/finguard/templates/servicemonitor.yaml)
 
-Development monitoring uses ephemeral storage. The [verification record](VERIFICATION.md) captures API, deployment and connectivity observations.
+Development monitoring uses ephemeral storage. The [evidence index](screenshots/INDEX.md) records API, deployment and connectivity observations.
 
 ## Diagram sources
 
