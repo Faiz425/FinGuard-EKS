@@ -23,7 +23,7 @@ FinGuard is a financial risk and fraud simulation console for investigating synt
 
 ## Architecture
 
-![FinGuard EKS architecture with public worker subnets, private ingress, Argo CD and monitoring](docs/diagrams/finguard-architecture.png)
+[![Animated FinGuard EKS architecture showing private ingress, delivery, GitOps, monitoring and storage](docs/diagrams/finguard-architecture.gif)](docs/diagrams/finguard-architecture.png)
 
 The VPC spans two Availability Zones in London. EKS workers ran in public subnets and application traffic stayed private. An authorised VPC client resolved `finguard.local` through Route 53 and connected to an internal Network Load Balancer. NGINX terminated TLS and routed requests to the FinGuard Service. For the laptop demonstration I used the EKS API to forward the ingress Service to `https://finguard.local:8444`.
 
