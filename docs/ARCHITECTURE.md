@@ -4,7 +4,7 @@ FinGuard ran in a temporary development EKS environment in `eu-west-2`. Live ver
 
 ## AWS infrastructure and request routing
 
-![FinGuard AWS, VPC and EKS topology in eu-west-2](diagrams/finguard-architecture.png)
+![FinGuard in eu-west-2 showing the public EKS workers, private ingress and the Argo CD, monitoring and storage relationships](diagrams/finguard-architecture.png)
 
 The [Stage 1 root](../infra/envs/dev/stage1-aws/main.tf) provisions Amazon VPC, EKS, a managed EC2 node group, ECR, IAM, EKS access entries and the EBS CSI add-on. The cluster version is pinned to EKS 1.32. Its private API serves in-VPC clients, and configured CIDRs restrict the public API. The two desired `t3.medium` workers are placed in the public subnets for outbound connectivity. The diagram shows the two eligible zones. Node placement is managed by EKS.
 
@@ -50,7 +50,7 @@ For the local console, the [PowerShell launcher](../scripts/start-finguard.ps1) 
 
 The monitoring chart provides Prometheus, Grafana, kube-state-metrics and node exporter. Prometheus also collects kubelet series and scrapes FinGuard through its ServiceMonitor. Grafana's provisioned dashboards query cluster, node, pod, namespace and app data. The interval and endpoint are declared in the chart. The app exposes request counts by endpoint, method and status, a latency histogram, and sample transaction and balance gauges. Those two gauges represent the compatibility fixtures. [Monitoring module](../infra/modules/monitoring/) · [FinGuard ServiceMonitor](../deploy/helm/finguard/templates/servicemonitor.yaml)
 
-Development monitoring uses ephemeral storage. The [evidence index](screenshots/INDEX.md) records API, deployment and connectivity observations.
+Prometheus and Grafana use ephemeral storage in the development configuration. Alertmanager is disabled. The [evidence index](screenshots/INDEX.md) records API, deployment and connectivity observations.
 
 ## Diagram sources
 

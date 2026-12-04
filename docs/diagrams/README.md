@@ -7,7 +7,7 @@
 | Kubernetes platform | [Draw.io](kubernetes-platform.drawio) | [SVG](kubernetes-platform.svg) | [PNG](kubernetes-platform.png) |
 | FinGuard application internals | [Draw.io](application-architecture.drawio) | [SVG](application-architecture.svg) | [PNG](application-architecture.png) |
 
-The first three diagrams document the [verified EKS deployment](../ARCHITECTURE.md). Open a `.drawio` file in Draw.io or diagrams.net to edit the boundaries, labels, component positions and connector waypoints. The icon artwork is embedded. The SVG and 200% PNG exports come directly from Draw.io Desktop. Export both again after editing the corresponding source.
+The first three diagrams document the [verified EKS deployment](../ARCHITECTURE.md). Open a `.drawio` file in Draw.io or diagrams.net to edit the boundaries, labels, component positions and connector waypoints. The icon artwork is embedded. The SVG and 200% PNG files were exported with Draw.io Desktop. The primary AWS SVG uses fixed light colours and a white background for standalone viewing. Export both formats again after editing the corresponding source.
 
 The earlier [AWS source](aws-infrastructure.drawio), [SVG](aws-infrastructure.svg) and [PNG](aws-infrastructure.png) remain available for prior references.
 
@@ -17,6 +17,9 @@ The earlier [AWS source](aws-infrastructure.drawio), [SVG](aws-infrastructure.sv
 | --- | --- |
 | AWS service and resource icons | [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/), July 2026 icon package. |
 | Kubernetes objects | [Kubernetes community icon set](https://github.com/kubernetes/community/tree/main/icons). |
+| Primary AWS diagram GitHub mark | [GitHub Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg). |
+| Primary AWS diagram Argo, Kubernetes and Prometheus marks | [CNCF artwork](https://github.com/cncf/artwork). |
+| Primary AWS diagram Grafana mark | [Grafana project artwork](https://github.com/grafana/grafana/blob/main/public/img/grafana_icon.svg). |
 | GitHub, GitHub Actions, Terraform, Docker, Kubernetes, Argo, Helm, NGINX, Prometheus, Grafana, Trivy, Python, Flask and SQLite | [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons). |
 | cert-manager | [CNCF artwork](https://github.com/cncf/artwork/tree/main/projects/cert-manager). |
 | Checkov | [Checkov project artwork](https://github.com/bridgecrewio/checkov/blob/main/docs/web/images/checkov_blue_logo.png). |
