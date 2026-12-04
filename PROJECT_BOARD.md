@@ -1,6 +1,6 @@
 # FinGuard local assessment board
 
-Updated 3 December 2026. Move a ticket to Verified when its acceptance check passes. The supporting command output, workflow runs and screenshots are indexed in the [assessment evidence](docs/ASSESSMENT.md).
+ Move a ticket to Verified when its acceptance check passes. The supporting command output, workflow runs and screenshots are indexed in the [assessment evidence](docs/ASSESSMENT.md).
 
 | Ticket | Criterion | Marks | Status | Acceptance check and evidence |
 | --- | --- | ---: | --- | --- |
