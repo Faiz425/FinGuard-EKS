@@ -1,4 +1,4 @@
-# FinGuard on Amazon EKS
+# FinGuard | Amazon EKS, GitOps & DevSecOps
 
 [![AWS](https://img.shields.io/badge/AWS-232F3E?style=for-the-badge)](#architecture)
 [![Terraform](https://img.shields.io/badge/Terraform-232F3E?style=for-the-badge&logo=terraform&logoColor=white)](#infrastructure-as-code)
