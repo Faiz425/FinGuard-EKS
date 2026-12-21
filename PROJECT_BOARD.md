@@ -17,5 +17,3 @@ Updated 3 December 2026. Move a ticket to Verified when its acceptance check pas
 | TB-009 | Helm | 10 | Verified | Lint and rendered-manifest scans passed, Argo CD synced the application, and its workload bound the encrypted workspace claim. [Live infrastructure evidence](docs/screenshots/infrastructure/aws-eks-live-verification.txt) |
 | TB-010 | cert-manager | 10 | Verified | Both issuers and the development CA reported Ready. The Ingress certificate was Ready and verified with its CA over HTTPS. |
 | TB-011 | ExternalDNS | 10 | Verified | ExternalDNS published the private Route 53 A alias and TXT record. FinGuard resolved to private addresses inside EKS. |
-
-The listed criteria total 145 points. The rubric states 150 points.
