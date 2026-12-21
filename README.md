@@ -10,13 +10,12 @@ The original **NGINX-based deployment ran on AWS** and was decommissioned after 
 
 Terraform Stage 1 provisions the VPC, EKS managed control plane and private worker nodes, IAM and ECR. Stage 2 installs the platform charts and configures DNS, routing and the Argo CD Application. The two stages use separate S3 state files and locks.
 
-A VPC client resolves one of four names in the private `finguard.local` zone and reaches the internal NLB. Envoy terminates TLS using certificates issued by cert-manager, redirects HTTP to HTTPS and routes to FinGuard, Argo CD, Prometheus or Grafana. The AWS Load Balancer Controller manages the NLB from Envoy’s Service. ExternalDNS publishes addresses from the Gateway. [Architecture details](docs/ARCHITECTURE.md) · [Editable animated layout](docs/diagrams/finguard-architecture.drawio) · [Detailed AWS diagram](docs/diagrams/finguard-aws-envoy.png)
+A VPC client resolves one of four names in the private `finguard.local` zone and reaches the internal NLB. Envoy terminates TLS using certificates issued by cert-manager, redirects HTTP to HTTPS and routes to FinGuard, Argo CD, Prometheus or Grafana. The AWS Load Balancer Controller manages the NLB from Envoy’s Service. ExternalDNS publishes addresses from the Gateway. [Architecture details](docs/ARCHITECTURE.md)
 
 ## CI/CD and GitOps
 
-![FinGuard delivery workflow from GitHub Actions through ECR and Argo CD to EKS](docs/diagrams/finguard-cicd-gitops.png)
 
-GitHub Actions runs the Python regression suite, renders and checks Helm manifests, builds the container, and scans it with Trivy. An explicitly authorised `publish` dispatch on `main` uses the `dev` environment to publish, sign and pin the scanned image digest. An operator reviews the GitOps commit and manually syncs that revision in Argo CD. A separate read-only `verify` dispatch checks the approved revision, deployed image, readiness and route conditions. Terraform CI validates with the remote backend disabled. Cloud operations require manual dispatch and an authorization input that defaults to off. [Editable diagram](docs/diagrams/finguard-cicd-gitops.drawio)
+GitHub Actions runs the Python regression suite, renders and checks Helm manifests, builds the container, and scans it with Trivy. An explicitly authorised `publish` dispatch on `main` uses the `dev` environment to publish, sign and pin the scanned image digest. An operator reviews the GitOps commit and manually syncs that revision in Argo CD. A separate read-only `verify` dispatch checks the approved revision, deployed image, readiness and route conditions. Terraform CI validates with the remote backend disabled. Cloud operations require manual dispatch and an authorization input that defaults to off.
 
 ## Stack and engineering decisions
 
