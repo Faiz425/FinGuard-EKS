@@ -1,5 +1,7 @@
 # FinGuard evidence inventory
 
+> Historical record of the original NGINX-based project. The Envoy Gateway migration is documented in the current project README.
+
 Evidence review for the temporary EKS environment on 3 December 2026. The verified cluster was `finguard-dev` in `eu-west-2` and was ACTIVE during collection. Application data in the screenshots is fictional. The workstation used loopback port forwards to the EKS services.
 
 ## Application on EKS
@@ -59,4 +61,4 @@ These earlier browser captures use a local SQLite workspace. The EKS captures ab
 
 ## Deployment status
 
-FinGuard was deployed and verified on EKS. The temporary environment was decommissioned after evidence capture and both staged Terraform states were emptied. The EKS browser, monitoring and command captures record the deployment while it was running. The [standalone launcher](../../README.md#running-locally) still runs the local demo.
+FinGuard was deployed and verified on EKS. The temporary environment was decommissioned after evidence capture and both staged Terraform states were emptied. The EKS browser, monitoring and command captures record the deployment while it was running. The [standalone launcher](../../README.md#run-and-verify-locally) still runs the local demo.

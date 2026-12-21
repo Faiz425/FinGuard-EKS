@@ -1,66 +1,21 @@
-# GitHub Actions OIDC Bootstrap
+# GitHub Actions OIDC bootstrap
 
-This directory contains a minimal Terraform configuration to create the 5 GitHub Actions IAM roles required for the CI/CD pipelines **before** the main infrastructure is deployed.
+This Terraform root owns the GitHub OIDC provider and the five delivery roles for `finguard-dev`. The staged deployment consumes these roles. [FinGuard AWS runbook](../../docs/DEPLOYMENT.md)
 
-## Why This Exists
+## Bootstrap order
 
-The main Terraform configuration (`infra/envs/dev/main.tf`) creates the EKS cluster and IAM roles (including GitHub Actions roles) in a single apply. However, the GitHub Actions workflows need these IAM roles to exist **before** they can run Terraform.
+1. Use `infra/bootstrap` to establish the versioned S3 backend in the approved account. This bootstrap stores state at `bootstrap-github-actions/terraform.tfstate` and uses native S3 locking.
+2. In GitHub, configure the `dev` environment with required reviewers and a deployment branch rule restricting it to `main`. The IAM trust pins the repository's immutable owner and repository IDs. Verify that the repository's GitHub OIDC subject format matches the configured subject before deploying or reusing these roles in a fork.
+3. From this directory, initialise Terraform and review the bootstrap plan using authorised IAM administrator credentials. If the account already has the GitHub OIDC provider or matching IAM roles, check state and import or reuse the existing identities as appropriate.
 
-This creates a chicken-and-egg problem:
-1. GitHub Actions needs IAM roles to authenticate to AWS
-2. IAM roles are created by Terraform
-3. Terraform runs in GitHub Actions
+## Role access
 
-## Solution
+| Role suffix | OIDC subject | Access |
+| --- | --- | --- |
+| `tf-plan` | `environment:dev` | Stage 1 read-only cloud planning and state locks. |
+| `tf-apply` | `environment:dev` | Protected AWS changes and Stage 2 Kubernetes platform administration. Stage 2 plan uses this role because Helm must read its release Secrets. |
+| `tf-destroy` | `environment:dev` | Protected stack teardown. |
+| `ecr-push` | `environment:dev` | Publish FinGuard images, signatures and attestations to the application repository. |
+| `eks-deploy` | `environment:dev` | Describe the EKS cluster and authenticate as the read-only release-verifier group. The existing IAM role name is retained for compatibility. |
 
-Run this bootstrap configuration **once** (locally or via a manual workflow) to create:
-- GitHub OIDC Provider (`token.actions.githubusercontent.com`)
-- 5 GitHub Actions IAM roles with correct trust policies
-
-After bootstrap, the main pipelines can run and manage the full infrastructure.
-
-## Prerequisites
-
-- AWS CLI configured with permissions to create IAM roles and OIDC providers
-- Target AWS account: `113462084471`
-- Target region: `eu-west-2`
-- S3 state bucket: `finguard-terraform-state-113462084471` (must exist)
-- DynamoDB lock table: `terraform-locks` (must exist)
-
-## Usage
-
-```bash
-cd infra/bootstrap-github-actions
-terraform init
-terraform plan
-terraform apply
-```
-
-## Roles Created
-
-| Role Name | Purpose |
-|-----------|---------|
-| `finguard-dev-github-actions-tf-plan` | Terraform plan (read-only) |
-| `finguard-dev-github-actions-tf-apply` | Terraform apply (full access) |
-| `finguard-dev-github-actions-tf-destroy` | Terraform destroy (full access) |
-| `finguard-dev-github-actions-ecr-push` | Docker image push to ECR |
-| `finguard-dev-github-actions-eks-deploy` | EKS kubectl/helm deployments |
-
-## Trust Policy
-
-All roles use the same trust policy:
-- **Provider**: `token.actions.githubusercontent.com`
-- **Subject**: `repo:Faiz425/FinGuard-EKS:*` (any branch/tag/workflow in the repo)
-- **Audience**: `sts.amazonaws.com` (matches workflow `audience` setting)
-
-## GitHub Environment Protection
-
-The `tf-apply` and `tf-destroy` roles are used by workflows that require manual approval via GitHub Environments (`dev`). This adds an extra layer of protection beyond the OIDC trust policy.
-
-## After Bootstrap
-
-Once applied, the main pipeline (`.github/workflows/pipeline1-terraform.yaml`) can run successfully. The workflow uses hardcoded role ARNs that match the names created here.
-
-## State Management
-
-This bootstrap uses a **separate state file** (`bootstrap-github-actions/terraform.tfstate`) in the same S3 bucket, so it doesn't interfere with the main infrastructure state.
+All roles require the `sts.amazonaws.com` audience. Pull requests and normal main-branch pushes run validation without assuming an AWS role. AWS jobs require a manual dispatch from `main`, the explicit `authorize_cloud_access` input and the configured `dev` environment protections. The application rollout also requires a manual Argo CD sync of the reviewed Git revision.

@@ -1,5 +1,7 @@
 # FinGuard GitHub Actions evidence
 
+> Historical record of the original NGINX-based project. The Envoy Gateway migration is documented in the current project README.
+
 Job and step results were checked through the authenticated GitHub Actions API. Browser captures show historical runs from the private repository. Skipped jobs are omitted from the job records below.
 
 ## Browser captures

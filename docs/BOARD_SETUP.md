@@ -1,5 +1,7 @@
 # GitHub Projects Board Setup
 
+> Historical record of the original NGINX-based project. The Envoy Gateway migration is documented in the current project README.
+
 This document describes the ticketing system setup for the FinGuard-EKS project using **GitHub Projects (beta)**.
 
 ## Project Board
