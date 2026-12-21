@@ -1,6 +1,6 @@
 # FinGuard architecture
 
-[Animated AWS architecture](diagrams/finguard-architecture.gif) · [Detailed AWS diagram](diagrams/finguard-aws-envoy.drawio) · [Editable CI/CD diagram](diagrams/finguard-cicd-gitops.drawio) · [Original NGINX deployment](screenshots/INDEX.md)
+[Animated AWS architecture](diagrams/finguard-architecture.gif) · [Static AWS architecture](diagrams/finguard-architecture.png) · [Original NGINX deployment](screenshots/INDEX.md)
 
 ## Network and platform ownership
 
@@ -32,11 +32,3 @@ The SQLite PVC requests `ReadWriteOncePod` on encrypted gp3 with `WaitForFirstCo
 Prometheus scrapes the application ServiceMonitor plus PodMonitors for the Envoy controller and proxies. Grafana uses the existing Prometheus data source. The Gateway dashboard tracks the downstream request counter and latency histogram, upstream 5xx responses and scrape availability. Monitoring storage is ephemeral in the dev configuration. Alertmanager is disabled.
 
 AWS service icons use the official AWS architecture asset kit. Kubernetes and project icons use the CNCF artwork and the original project diagram assets. [AWS icons](https://aws.amazon.com/architecture/icons/) · [CNCF artwork](https://github.com/cncf/artwork)
-
-The animation uses the original diagrams.net layout. After editing the source, export its first page to PNG and SVG with the same crop and no border. Install Pillow and render the looping GIF from the two exports. The animation follows edge IDs in the editable diagram. [Editable layout](diagrams/finguard-architecture.drawio) · [Animation renderer](diagrams/render-animation.py)
-
-```bash
-python docs/diagrams/render-animation.py \
-  docs/diagrams/finguard-architecture.png architecture-export.svg \
-  docs/diagrams/finguard-architecture.gif
-```
