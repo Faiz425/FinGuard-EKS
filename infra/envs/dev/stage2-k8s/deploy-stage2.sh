@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 2 Deployment: Kubernetes Platform (NGINX, CertManager, ArgoCD, Monitoring, etc.)
+# Stage 2 plan for Envoy Gateway, cert-manager, Argo CD and monitoring.
 # Run this AFTER Stage 1 completes successfully
 # Prerequisites: Stage 1 outputs, kubectl configured for the cluster
 
@@ -14,11 +14,9 @@ echo "========================================="
 echo ""
 
 # Check if tfvars file exists
-if [[ ! -f "terraform.tfvars" ]]; then
-  echo "ERROR: terraform.tfvars not found!"
-  echo "Copy terraform.tfvars.example to terraform.tfvars and fill in values from Stage 1 outputs:"
-  echo "  cp terraform.tfvars.example terraform.tfvars"
-  echo "  # Then edit terraform.tfvars with actual values"
+if [[ ! -f terraform.tfvars && ! -f terraform.tfvars.json ]]; then
+  echo "Generate terraform.tfvars.json from Stage 1 or fill in terraform.tfvars from the example."
+  echo "See docs/DEPLOYMENT.md before planning."
   exit 1
 fi
 
@@ -41,7 +39,7 @@ echo ""
 echo "--- Checking formatting ---"
 terraform fmt -check -recursive
 
-# Plan
+# Plan after CRD bootstrap and Grafana Secret creation. See docs/DEPLOYMENT.md.
 echo ""
 echo "--- Planning Stage 2 ---"
 terraform plan -out=tfplan-stage2

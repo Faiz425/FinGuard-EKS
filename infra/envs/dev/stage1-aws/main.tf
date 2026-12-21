@@ -28,29 +28,36 @@ variable "node_capacity_type" {
 }
 
 variable "cluster_public_access_cidrs" {
-  description = "CIDR blocks allowed to access the EKS cluster public API endpoint. Provide your current public IP as a /32 (e.g., ['203.0.113.42/32']). REQUIRED - no default to prevent unrestricted access."
+  description = "Operator and runner IPv4 CIDRs, or [] for a private-only EKS API."
   type        = list(string)
+  validation {
+    condition     = alltrue([for cidr in var.cluster_public_access_cidrs : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) > 0, false)])
+    error_message = "Use valid IPv4 CIDRs narrower than /0."
+  }
 }
 
-# ─── VPC Module ───
+variable "cluster_version" {
+  description = "EKS Kubernetes minor version. Upgrade existing clusters one minor at a time."
+  type        = string
+  default     = "1.36"
+}
+
 module "vpc" {
-  source                          = "../../../modules/vpc"
-  project_name                    = "finguard"
-  environment                     = "dev"
-  eks_cluster_public_access_cidrs = var.cluster_public_access_cidrs
+  source             = "../../../modules/vpc"
+  project_name       = "finguard"
+  environment        = "dev"
+  enable_nat_gateway = true
+  vpc_endpoints      = ["s3"]
 }
 
 # ─── EKS Module ───
 module "eks" {
   source                        = "../../../modules/eks"
   cluster_name                  = "finguard-dev"
-  cluster_version               = "1.32"
+  cluster_version               = var.cluster_version
   vpc_id                        = module.vpc.vpc_id
   private_subnet_ids            = module.vpc.private_subnet_ids
-  public_subnet_ids             = module.vpc.public_subnet_ids
-  node_subnet_ids               = module.vpc.public_subnet_ids
   security_group_eks_cluster_id = module.vpc.security_group_eks_cluster_id
-  security_group_eks_nodes_id   = module.vpc.security_group_eks_nodes_id
   node_capacity_type            = var.node_capacity_type
   node_instance_types           = ["t3.medium"]
   node_min_size                 = 0
@@ -64,11 +71,9 @@ module "eks" {
 # ─── IAM Module (IRSA roles) ───
 module "iam" {
   source                  = "../../../modules/iam"
-  cluster_name            = module.eks.cluster_id
   cluster_oidc_issuer_url = module.eks.cluster_oidc_issuer_url
   project_name            = "finguard"
   environment             = "dev"
-  vpc_id                  = module.vpc.vpc_id
 }
 
 # ─── ECR Module ───
@@ -84,31 +89,39 @@ module "ecr" {
   }
 }
 
-# ─── EBS CSI Driver Addon (depends on both EKS cluster and IAM IRSA role) ───
-# This breaks the EKS ↔ IAM dependency cycle by creating the addon at root level
+resource "aws_eks_addon" "vpc_cni" {
+  cluster_name                = module.eks.cluster_id
+  addon_name                  = "vpc-cni"
+  addon_version               = "v1.23.2-eksbuild.12"
+  service_account_role_arn    = module.iam.vpc_cni_role_arn
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "OVERWRITE"
+  configuration_values        = jsonencode({ enableNetworkPolicy = "true" })
+}
+
+moved {
+  from = module.eks.aws_eks_addon.vpc_cni
+  to   = aws_eks_addon.vpc_cni
+}
+
+data "aws_eks_addon_version" "ebs" {
+  addon_name         = "aws-ebs-csi-driver"
+  kubernetes_version = var.cluster_version
+  most_recent        = false
+}
+
 resource "aws_eks_addon" "ebs_csi_driver" {
   cluster_name             = module.eks.cluster_id
   addon_name               = "aws-ebs-csi-driver"
-  addon_version            = "v1.32.0-eksbuild.1"
+  addon_version            = data.aws_eks_addon_version.ebs.version
   service_account_role_arn = module.iam.ebs_csi_driver_role_arn
-
-  tags = {
-    Project     = "finguard"
-    Environment = "dev"
-    ManagedBy   = "terraform"
-  }
-
-  depends_on = [module.eks, module.iam]
 }
 
-# ─── EKS Access Entry for GitHub Actions Deploy Role ───
-# This allows the bootstrap-managed deploy role to authenticate to the cluster
-# and perform Kubernetes operations via kubectl/helm.
-# Created at root level to break EKS ↔ IAM dependency cycle.
 resource "aws_eks_access_entry" "github_actions_deploy" {
-  cluster_name  = module.eks.cluster_id
-  principal_arn = module.iam.github_actions_eks_deploy_role_arn
-  type          = "STANDARD"
+  cluster_name      = module.eks.cluster_id
+  principal_arn     = module.iam.github_actions_eks_deploy_role_arn
+  type              = "STANDARD"
+  kubernetes_groups = ["finguard:release-verifiers"]
 
   tags = {
     Project     = "finguard"
@@ -119,27 +132,6 @@ resource "aws_eks_access_entry" "github_actions_deploy" {
   depends_on = [module.eks, module.iam]
 }
 
-# ─── EKS Access Policy Association for Deploy Role ───
-# Grant namespace-scoped Kubernetes permissions for deployment operations.
-# Uses AmazonEKSClusterAdminPolicy with namespace scope to restrict to required namespaces.
-# - finguard: Application namespace (created by ArgoCD syncOptions: CreateNamespace=true)
-# - argocd: ArgoCD namespace (for reading Application status in post-deploy verification)
-resource "aws_eks_access_policy_association" "github_actions_deploy_admin" {
-  cluster_name  = module.eks.cluster_id
-  principal_arn = module.iam.github_actions_eks_deploy_role_arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-  access_scope {
-    type       = "namespace"
-    namespaces = ["finguard", "argocd"]
-  }
-
-  depends_on = [aws_eks_access_entry.github_actions_deploy]
-}
-
-# ─── EKS Access Entry for GitHub Actions Terraform Plan Role ───
-# This allows the bootstrap-managed tf-plan role to authenticate to the cluster
-# and perform read-only Kubernetes operations during Terraform plan (drift detection).
-# Created at root level to break EKS ↔ IAM dependency cycle.
 resource "aws_eks_access_entry" "github_actions_tf_plan" {
   cluster_name  = module.eks.cluster_id
   principal_arn = module.iam.github_actions_tf_plan_role_arn
@@ -190,7 +182,7 @@ resource "aws_eks_access_entry" "github_actions_tf_apply" {
 # ─── EKS Access Policy Association for Terraform Apply Role ───
 # Grant Kubernetes admin permissions for Terraform apply operations across
 # all Stage 2 target namespaces (argocd, cert-manager, external-dns,
-# ingress-nginx, monitoring) and cluster-scoped resources (namespaces, CRDs).
+# envoy-gateway-system, monitoring) and cluster-scoped resources (namespaces, CRDs).
 # Uses AmazonEKSClusterAdminPolicy with cluster scope for the dedicated
 # Terraform apply role.
 resource "aws_eks_access_policy_association" "github_actions_tf_apply_admin" {
@@ -202,6 +194,22 @@ resource "aws_eks_access_policy_association" "github_actions_tf_apply_admin" {
   }
 
   depends_on = [aws_eks_access_entry.github_actions_tf_apply]
+}
+
+# Cluster-scoped privileges are needed to uninstall the platform CRDs and namespaces.
+resource "aws_eks_access_entry" "github_actions_tf_destroy" {
+  cluster_name  = module.eks.cluster_id
+  principal_arn = module.iam.github_actions_tf_destroy_role_arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "github_actions_tf_destroy_admin" {
+  cluster_name  = module.eks.cluster_id
+  principal_arn = aws_eks_access_entry.github_actions_tf_destroy.principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type = "cluster"
+  }
 }
 
 # ─── Outputs for Stage 2 consumption ───
@@ -242,29 +250,32 @@ output "cluster_oidc_issuer_url" {
 }
 
 # IRSA Role ARNs
-output "nginx_ingress_role_arn" {
-  description = "NGINX Ingress IRSA role ARN"
-  value       = module.iam.nginx_ingress_role_arn
-}
-
-output "prometheus_role_arn" {
-  description = "Prometheus IRSA role ARN"
-  value       = module.iam.prometheus_role_arn
-}
-
-output "grafana_role_arn" {
-  description = "Grafana IRSA role ARN"
-  value       = module.iam.grafana_role_arn
-}
-
-output "cert_manager_role_arn" {
-  description = "CertManager IRSA role ARN"
-  value       = module.iam.cert_manager_role_arn
-}
-
 output "external_dns_role_arn" {
   description = "ExternalDNS IRSA role ARN"
   value       = module.iam.external_dns_role_arn
+}
+
+variable "operator_role_arn" {
+  description = "Optional IAM operator role for bootstrap and administration. CI has separate EKS access entries."
+  type        = string
+  default     = ""
+}
+
+resource "aws_eks_access_entry" "operator" {
+  count         = var.operator_role_arn == "" ? 0 : 1
+  cluster_name  = module.eks.cluster_id
+  principal_arn = var.operator_role_arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "operator" {
+  count         = var.operator_role_arn == "" ? 0 : 1
+  cluster_name  = module.eks.cluster_id
+  principal_arn = aws_eks_access_entry.operator[0].principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type = "cluster"
+  }
 }
 
 # GitHub Actions OIDC Role ARNs
@@ -291,4 +302,8 @@ output "github_actions_ecr_push_role_arn" {
 output "github_actions_eks_deploy_role_arn" {
   description = "GitHub Actions role ARN for EKS deploy"
   value       = module.iam.github_actions_eks_deploy_role_arn
+}
+output "load_balancer_controller_role_arn" {
+  description = "AWS Load Balancer Controller IRSA role ARN"
+  value       = module.iam.load_balancer_controller_role_arn
 }

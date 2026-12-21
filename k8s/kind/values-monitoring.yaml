@@ -1,0 +1,29 @@
+alertmanager:
+  enabled: false
+kubeApiServer:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+prometheus:
+  prometheusSpec:
+    externalUrl: https://prometheus.finguard.local
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    retention: 1d
+grafana:
+  admin:
+    existingSecret: finguard-grafana-admin
+  grafana.ini:
+    server:
+      root_url: https://grafana.finguard.local
+  sidecar:
+    dashboards:
+      enabled: true

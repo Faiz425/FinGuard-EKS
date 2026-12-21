@@ -27,7 +27,7 @@ if ($Stop) {
     return
 }
 
-$kubectl = Join-Path $env:USERPROFILE 'kube-tools\kubectl.exe'
+$kubectl = (Get-Command kubectl -ErrorAction Stop).Source
 $kubeconfig = Join-Path $env:USERPROFILE '.kube\finguard-local'
 $env:AWS_REGION = 'eu-west-2'
 $env:AWS_DEFAULT_REGION = 'eu-west-2'
@@ -84,8 +84,6 @@ function Get-SecretField {
 
 if (-not (Test-Path -LiteralPath $kubectl -PathType Leaf)) { throw "Verified kubectl is missing at $kubectl." }
 if (-not (Test-Path -LiteralPath $kubeconfig -PathType Leaf)) { throw "FinGuard kubeconfig is missing at $kubeconfig." }
-$client = & $kubectl version --client -o json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or $client.clientVersion.gitVersion -ne 'v1.32.0') { throw "Expected kubectl v1.32.0 at $kubectl." }
 
 $cluster = & aws eks describe-cluster --name finguard-dev --region $env:AWS_REGION --query 'cluster.{status:status,endpoint:endpoint,ca:certificateAuthority.data}' --output json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or $cluster.status -ne 'ACTIVE') { throw 'AWS could not confirm an ACTIVE finguard-dev cluster. Check your AWS session.' }
@@ -99,9 +97,9 @@ if ($contextCluster.server -ne $cluster.endpoint -or $localCa -ne $cluster.ca -o
 
 if ($Credential) {
     if ($Credential -eq 'Grafana') {
-        $user = Invoke-WithRetry 'Read Grafana username' { Get-SecretField monitoring kube-prometheus-stack-grafana admin-user }
+        $user = Invoke-WithRetry 'Read Grafana username' { Get-SecretField monitoring finguard-grafana-admin admin-user }
         $username = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($user))
-        $password = Invoke-WithRetry 'Read Grafana password' { Get-SecretField monitoring kube-prometheus-stack-grafana admin-password }
+        $password = Invoke-WithRetry 'Read Grafana password' { Get-SecretField monitoring finguard-grafana-admin admin-password }
     } else {
         $username = 'admin'
         $password = Invoke-WithRetry 'Read Argo CD initial admin password' { Get-SecretField argocd argocd-initial-admin-secret password }
@@ -111,83 +109,11 @@ if ($Credential) {
     return [PSCredential]::new($username, $secure)
 }
 
-function Get-ArgoCertificate {
-    foreach ($name in @('argocd-server-tls', 'argocd-secret')) {
-        try { $encoded = Get-SecretField argocd $name 'tls.crt' }
-        catch {
-            if ($_.Exception.Message -notmatch '\(NotFound\)') { throw }
-            continue
-        }
-        if ($encoded) {
-            $pem = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($encoded))
-            $leaf = [regex]::Match($pem, '-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)-----END CERTIFICATE-----')
-            if (-not $leaf.Success) { throw "The Argo CD TLS certificate in $name is not valid PEM." }
-            return ,([Convert]::FromBase64String($leaf.Groups[1].Value))
-        }
-    }
-    throw 'No Argo CD server TLS certificate was found.'
-}
-
-# Pin the exact certificate fetched through verified Kubernetes TLS. An unknown
-# root is expected for a self-signed leaf. Hostname and validity still apply.
-if (-not ('FinGuardLoopbackTls' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.IO;
-using System.Linq;
-using System.Net.Security;
-using System.Net.Sockets;
-using System.Security.Cryptography.X509Certificates;
-using System.Text;
-
-public static class FinGuardLoopbackTls
-{
-    public static int GetStatus(int port, string path, byte[] expected)
-    {
-        using (var client = new TcpClient("127.0.0.1", port))
-        {
-            client.ReceiveTimeout = 4000;
-            client.SendTimeout = 4000;
-            RemoteCertificateValidationCallback validate = (sender, certificate, chain, errors) =>
-            {
-                if (certificate == null || !certificate.GetRawCertData().SequenceEqual(expected) ||
-                    (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None)
-                    return false;
-                using (var leaf = new X509Certificate2(certificate))
-                {
-                    if (DateTime.Now < leaf.NotBefore || DateTime.Now > leaf.NotAfter)
-                        return false;
-                }
-                if (errors == SslPolicyErrors.None)
-                    return true;
-                return chain != null && chain.ChainStatus.All(status =>
-                    (status.Status & ~(X509ChainStatusFlags.UntrustedRoot | X509ChainStatusFlags.PartialChain))
-                        == X509ChainStatusFlags.NoError);
-            };
-            using (var tls = new SslStream(client.GetStream(), false, validate))
-            {
-                tls.AuthenticateAsClient("localhost");
-                var request = Encoding.ASCII.GetBytes("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
-                tls.Write(request, 0, request.Length);
-                using (var reader = new StreamReader(tls, Encoding.ASCII))
-                {
-                    var line = reader.ReadLine();
-                    if (String.IsNullOrEmpty(line) || !line.StartsWith("HTTP/"))
-                        throw new IOException("Argo CD did not return an HTTP status over TLS.");
-                    return Int32.Parse(line.Split(' ')[1]);
-                }
-            }
-        }
-    }
-}
-'@
-}
-
 $services = @(
     [pscustomobject]@{ Name = 'FinGuard'; Namespace = 'finguard'; Service = 'finguard'; Port = 8080; Remote = 80; Probe = '/health'; Url = 'http://localhost:8080' },
     [pscustomobject]@{ Name = 'Grafana'; Namespace = 'monitoring'; Service = 'kube-prometheus-stack-grafana'; Port = 3000; Remote = 80; Probe = '/api/health'; Url = 'http://localhost:3000' },
     [pscustomobject]@{ Name = 'Prometheus'; Namespace = 'monitoring'; Service = 'kube-prometheus-stack-prometheus'; Port = 9090; Remote = 9090; Probe = '/-/ready'; Url = 'http://localhost:9090' },
-    [pscustomobject]@{ Name = 'Argo CD'; Namespace = 'argocd'; Service = 'argocd-server'; Port = 8081; Remote = 443; Probe = '/healthz'; Url = 'https://localhost:8081' }
+    [pscustomobject]@{ Name = 'Argo CD'; Namespace = 'argocd'; Service = 'argocd-server'; Port = 8081; Remote = 80; Probe = '/healthz'; Url = 'http://localhost:8081' }
 )
 
 function Assert-FreePorts {
@@ -199,29 +125,25 @@ function Assert-FreePorts {
 
 function Test-Forward {
     param($Service)
-    if ($Service.Port -eq 8081) {
-        $status = [FinGuardLoopbackTls]::GetStatus($Service.Port, $Service.Probe, $argoCertificate)
-    } else {
-        $request = [Net.HttpWebRequest]::Create("http://127.0.0.1:$($Service.Port)$($Service.Probe)")
-        $request.Proxy = $null
-        $request.Timeout = 4000
-        $request.ReadWriteTimeout = 4000
-        $request.AllowAutoRedirect = $false
-        $response = $request.GetResponse()
-        try {
-            $status = [int]$response.StatusCode
-            if ($status -eq 200 -and $Service.Port -in 8080, 3000) {
-                $reader = [IO.StreamReader]::new($response.GetResponseStream())
-                try {
-                    $body = $reader.ReadToEnd() | ConvertFrom-Json
-                    if (($Service.Port -eq 8080 -and $body.status -ne 'healthy') -or
-                        ($Service.Port -eq 3000 -and $body.database -ne 'ok')) {
-                        throw "$($Service.Name) reported unhealthy."
-                    }
-                } finally { $reader.Dispose() }
-            }
-        } finally { $response.Dispose() }
-    }
+    $request = [Net.HttpWebRequest]::Create("http://127.0.0.1:$($Service.Port)$($Service.Probe)")
+    $request.Proxy = $null
+    $request.Timeout = 4000
+    $request.ReadWriteTimeout = 4000
+    $request.AllowAutoRedirect = $false
+    $response = $request.GetResponse()
+    try {
+        $status = [int]$response.StatusCode
+        if ($status -eq 200 -and $Service.Port -in 8080, 3000) {
+            $reader = [IO.StreamReader]::new($response.GetResponseStream())
+            try {
+                $body = $reader.ReadToEnd() | ConvertFrom-Json
+                if (($Service.Port -eq 8080 -and $body.status -ne 'healthy') -or
+                    ($Service.Port -eq 3000 -and $body.database -ne 'ok')) {
+                    throw "$($Service.Name) reported unhealthy."
+                }
+            } finally { $reader.Dispose() }
+        }
+    } finally { $response.Dispose() }
     if ($status -ne 200) { throw "$($Service.Name) probe returned HTTP $status." }
 }
 
@@ -283,7 +205,6 @@ try {
 
     $version = Invoke-WithRetry 'Check EKS connectivity' { Invoke-Kube -Arguments @('get', '--raw', '/version') | ConvertFrom-Json }
     Write-Host "EKS API verified ($($version.gitVersion))."
-    [byte[]]$argoCertificate = Invoke-WithRetry 'Read Argo CD TLS certificate' { Get-ArgoCertificate }
 
     foreach ($service in $services) {
         $forwards[$service.Port] = Invoke-WithRetry "Start $($service.Name)" { Start-Forward $service }

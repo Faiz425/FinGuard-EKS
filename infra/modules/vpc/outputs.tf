@@ -30,6 +30,7 @@ output "public_subnet_arns" {
 
 output "private_subnet_ids" {
   value       = aws_subnet.private[*].id
+  depends_on  = [aws_route_table_association.private, aws_route.private_nat]
   description = "Private subnet IDs"
 }
 
@@ -91,9 +92,4 @@ output "security_group_vpc_endpoints_id" {
 output "security_group_eks_cluster_id" {
   value       = aws_security_group.eks_cluster.id
   description = "EKS Cluster Security Group ID"
-}
-
-output "security_group_eks_nodes_id" {
-  value       = aws_security_group.eks_nodes.id
-  description = "EKS Worker Nodes Security Group ID"
 }

@@ -12,24 +12,10 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 2.10"
     }
-    time = {
-      source  = "hashicorp/time"
-      version = "~> 0.9"
-    }
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.4"
-    }
   }
 }
 
 locals {
-  common_tags = {
-    Project     = var.project_name
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
-
   # Dev-friendly resource sizing (t3.medium = 2 vCPU, 4 GiB)
   # Reduce requests significantly to fit on single node with system pods
   is_dev                     = var.environment == "dev"
@@ -50,34 +36,7 @@ locals {
   ksmetrics_limits_cpu       = local.is_dev ? "100m" : "200m"
   ksmetrics_limits_mem       = local.is_dev ? "50Mi" : "100Mi"
 
-  # For dev: use emptyDir for Prometheus to avoid PVC binding issues on gp2
-  # In prod, use PVC with retention
-  prometheus_storage_type = local.is_dev ? "emptyDir" : "pvc"
-}
 
-# ─── Providers (configured for EKS cluster) ───
-provider "kubernetes" {
-  host                   = var.cluster_endpoint
-  cluster_ca_certificate = base64decode(var.ca_certificate_base64)
-
-  exec {
-    api_version = "client.authentication.k8s.io/v1beta1"
-    command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.aws_region]
-  }
-}
-
-provider "helm" {
-  kubernetes {
-    host                   = var.cluster_endpoint
-    cluster_ca_certificate = base64decode(var.ca_certificate_base64)
-
-    exec {
-      api_version = "client.authentication.k8s.io/v1beta1"
-      command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.aws_region]
-    }
-  }
 }
 
 # ─── Namespace ───
@@ -90,14 +49,11 @@ resource "kubernetes_namespace" "monitoring" {
   }
 }
 
-# ─── ServiceAccounts with IRSA Annotations ───
+# ─── ServiceAccounts Annotations ───
 resource "kubernetes_service_account" "prometheus" {
   metadata {
     name      = "prometheus"
     namespace = kubernetes_namespace.monitoring.metadata[0].name
-    annotations = {
-      "eks.amazonaws.com/role-arn" = var.prometheus_role_arn
-    }
   }
 }
 
@@ -105,9 +61,6 @@ resource "kubernetes_service_account" "grafana" {
   metadata {
     name      = "grafana"
     namespace = kubernetes_namespace.monitoring.metadata[0].name
-    annotations = {
-      "eks.amazonaws.com/role-arn" = var.grafana_role_arn
-    }
   }
 }
 
@@ -128,15 +81,13 @@ resource "kubernetes_service_account" "kube_state_metrics" {
 }
 
 # ─── kube-prometheus-stack Helm Release ───
-# Chart version 67.0.0 corresponds to kube-prometheus-stack with Prometheus 2.53.x, Grafana 10.x
-# Write values to a local file to avoid Helm --set parsing issues with complex nested objects
 locals {
   monitoring_values = templatefile("${path.module}/values/monitoring.yaml.tpl", {
     is_dev                     = local.is_dev
     retention_days             = var.retention_days
     storage_size               = var.storage_size
     storage_class_name         = var.storage_class_name
-    grafana_admin_password     = var.grafana_admin_password
+    grafana_admin_secret       = var.grafana_admin_secret
     prometheus_requests_cpu    = local.prometheus_requests_cpu
     prometheus_requests_memory = local.prometheus_requests_memory
     prometheus_limits_cpu      = local.prometheus_limits_cpu
@@ -171,11 +122,7 @@ resource "helm_release" "kube_prometheus_stack" {
   cleanup_on_fail = false
   reuse_values    = false
   skip_crds       = false # Install CRDs for ServiceMonitor, PodMonitor, etc.
-  force_update    = true
-
-  lifecycle {
-    ignore_changes = [force_update]
-  }
+  reset_values    = true
 
   # Use values file to avoid Helm --set parsing issues
   values = [local.monitoring_values]
@@ -186,16 +133,6 @@ resource "helm_release" "kube_prometheus_stack" {
     kubernetes_service_account.node_exporter,
     kubernetes_service_account.kube_state_metrics,
   ]
-}
-
-# ─── Wait for kube-prometheus-stack CRDs to be registered ───
-# The Helm release installs ServiceMonitor, PodMonitor, PrometheusRule, and other CRDs.
-# Terraform's Kubernetes provider validates manifests during plan by querying the API server.
-# This sleep ensures CRDs are registered before any dependent resources are planned/applied.
-resource "time_sleep" "wait_for_monitoring_crds" {
-  depends_on = [helm_release.kube_prometheus_stack]
-
-  create_duration = "60s"
 }
 
 # ─── Grafana Dashboards (ConfigMaps with grafana_dashboard label) ───
@@ -535,13 +472,5 @@ resource "kubernetes_config_map" "grafana_dashboard_finguard_app" {
         }
       ]
     })
-  }
-}
-
-removed {
-  from = local_file.monitoring_values
-
-  lifecycle {
-    destroy = false
   }
 }

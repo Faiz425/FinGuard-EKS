@@ -1,0 +1,31 @@
+{{- if .Values.verification.enabled }}
+{{- $gateway := dict "namespace" .Release.Namespace "group" "gateway.networking.k8s.io" "resource" "gateways" }}
+{{- $argocd := dict "namespace" "argocd" "group" "argoproj.io" "resource" "applications" }}
+{{- range list $gateway $argocd }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: finguard-release-verifier
+  namespace: {{ .namespace }}
+rules:
+  - apiGroups: [{{ .group | quote }}]
+    resources: [{{ .resource | quote }}]
+    resourceNames: ["finguard"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: finguard-release-verifier
+  namespace: {{ .namespace }}
+subjects:
+  - kind: Group
+    name: finguard:release-verifiers
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: finguard-release-verifier
+  apiGroup: rbac.authorization.k8s.io
+---
+{{- end }}
+{{- end }}

@@ -22,11 +22,9 @@ terraform -chdir="$STAGE1_DIR" init -input=false
 umask 077
 terraform -chdir="$STAGE1_DIR" output -json | jq -e '
   with_entries(select(.key | IN(
-    "vpc_id", "private_subnet_ids", "public_subnet_ids", "cluster_name",
-    "cluster_oidc_issuer_url",
-    "nginx_ingress_role_arn", "prometheus_role_arn", "grafana_role_arn",
-    "cert_manager_role_arn", "external_dns_role_arn"
+    "vpc_id", "private_subnet_ids", "cluster_name",
+    "load_balancer_controller_role_arn", "external_dns_role_arn"
   )) | .value = .value.value)
-  | if length == 10 and all(.[]; . != null and . != "") then . else error("Missing Stage 1 outputs") end
+  | if length == 5 and all(.[]; . != null and . != "") then . else error("Missing Stage 1 outputs") end
 ' > "$OUTPUT_FILE"
 echo "Generated Stage 2 inputs."

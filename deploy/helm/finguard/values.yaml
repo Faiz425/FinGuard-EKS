@@ -1,24 +1,22 @@
 # Default values for FinGuard Helm chart
 # This is a YAML-formatted file.
 
-# ─── Global Configuration ───
 global:
   imageRegistry: "113462084471.dkr.ecr.eu-west-2.amazonaws.com"
-  imagePullSecrets: []
 
-# ─── Application Configuration ───
-# One pod serves the SQLite workspace. Both Gunicorn workers share its database.
+# One pod serves the SQLite workspace. A single threaded Gunicorn worker exports consistent metrics.
 replicaCount: 1
 
 workspace:
   storageSize: 1Gi
+  storageClassName: "" # Empty creates the existing encrypted EBS StorageClass.
+  accessMode: ReadWriteOncePod
 
 image:
   repository: finguard-dev-app
   digest: "sha256:a9071441d9570532e31b2f04ea90e3ca68f823562751cd5184f66bb4149db7bb"
   pullPolicy: Always
-  # tag: set by CI/CD (git SHA). Default is a valid semver tag to pass CKV_K8S_14.
-  # CI/CD pipeline will override with git SHA at deploy time.
+  # Used only when the digest is cleared, such as in kind.
   tag: "3c8ab8871356f8cc599d111991e7bd4b223d8406"
 
 imagePullSecrets: []
@@ -26,29 +24,11 @@ imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 
-# ─── Service Configuration ───
 service:
   type: ClusterIP
   port: 80
   targetPort: 8080
 
-# ─── Ingress Configuration ───
-ingress:
-  enabled: true
-  className: "nginx"
-  annotations:
-    cert-manager.io/cluster-issuer: "ca-issuer"  # Self-signed CA issuer
-  hosts:
-    - host: finguard.local
-      paths:
-        - path: /
-          pathType: Prefix
-  tls:
-    - secretName: finguard-tls
-      hosts:
-        - finguard.local
-
-# ─── Resource Limits ───
 resources:
   limits:
     cpu: 500m
@@ -57,16 +37,9 @@ resources:
     cpu: 100m
     memory: 128Mi
 
-# ─── Autoscaling ───
 # SQLite workspace storage requires one pod.
 autoscaling:
   enabled: false
-
-# ─── Pod Configuration ───
-podAnnotations:
-  prometheus.io/scrape: "true"
-  prometheus.io/port: "8080"
-  prometheus.io/path: "/metrics"
 
 # Security: Disable service account token automount
 automountServiceAccountToken: false
@@ -91,12 +64,20 @@ securityContext:
   runAsUser: 10001
   runAsGroup: 10001
 
-# ─── Probes ───
+terminationGracePeriodSeconds: 40
+
+startupProbe:
+  httpGet:
+    path: /ready
+    port: http
+  periodSeconds: 2
+  timeoutSeconds: 2
+  failureThreshold: 30
+
 livenessProbe:
   httpGet:
     path: /health
-    port: 8080
-  initialDelaySeconds: 10
+    port: http
   periodSeconds: 30
   timeoutSeconds: 5
   failureThreshold: 3
@@ -104,48 +85,31 @@ livenessProbe:
 readinessProbe:
   httpGet:
     path: /ready
-    port: 8080
-  initialDelaySeconds: 5
+    port: http
   periodSeconds: 10
   timeoutSeconds: 3
   failureThreshold: 3
 
 # ─── Affinity ───
-affinity:
-  podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 100
-        podAffinityTerm:
-          labelSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/name
-                operator: In
-                values:
-                  - finguard
-          topologyKey: kubernetes.io/hostname
-
-# ─── Node Selector & Tolerations ───
 nodeSelector: {}
 tolerations: []
 
-# ─── Environment Variables ───
 env:
   - name: PORT
     value: "8080"
 
-# ─── Service Account ───
 serviceAccount:
   create: true
   annotations: {}
   name: ""
 
-# ─── Prometheus ServiceMonitor ───
 serviceMonitor:
   enabled: true
   interval: 30s
   path: /metrics
   port: http
 
-# ─── NetworkPolicy ───
 networkPolicy:
+  enabled: true
+verification:
   enabled: true

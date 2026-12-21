@@ -1,0 +1,30 @@
+{{- if .Values.verification.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: finguard-release-verifier
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: [{{ include "finguard.fullname" . | quote }}]
+    verbs: ["get"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    resourceNames: [{{ include "finguard.fullname" . | quote }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: finguard-release-verifier
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: Group
+    name: finguard:release-verifiers
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: finguard-release-verifier
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

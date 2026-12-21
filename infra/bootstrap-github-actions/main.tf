@@ -70,10 +70,6 @@ locals {
   github_owner_id = "218770757"
   github_repo_id  = "1454070290"
 
-  # Push to main branch
-  sub_main_push = "repo:Faiz425@${local.github_owner_id}/FinGuard-EKS@${local.github_repo_id}:ref:refs/heads/main"
-  # Pull request to main
-  sub_pr_main = "repo:Faiz425@${local.github_owner_id}/FinGuard-EKS@${local.github_repo_id}:pull_request"
   # workflow_dispatch targeting 'dev' environment (exact environment subject)
   sub_env_dev = "repo:Faiz425@${local.github_owner_id}/FinGuard-EKS@${local.github_repo_id}:environment:dev"
 }
@@ -82,7 +78,7 @@ locals {
 # ROLE-SPECIFIC TRUST POLICIES
 # =========================================================================
 
-# ─── tf-plan: Push to main, PR to main, workflow_dispatch (no environment) ───
+# Stage 1 AWS planning uses the protected dev environment.
 data "aws_iam_policy_document" "tf_plan_trust" {
   statement {
     effect = "Allow"
@@ -95,7 +91,7 @@ data "aws_iam_policy_document" "tf_plan_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.sub_main_push, local.sub_pr_main]
+      values   = [local.sub_env_dev]
     }
 
     condition {
@@ -154,7 +150,7 @@ data "aws_iam_policy_document" "tf_destroy_trust" {
   }
 }
 
-# ─── ecr-push: ONLY push to main branch (no PR, no environment) ───
+# ECR publishing uses the protected dev environment.
 data "aws_iam_policy_document" "ecr_push_trust" {
   statement {
     effect = "Allow"
@@ -167,7 +163,7 @@ data "aws_iam_policy_document" "ecr_push_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.sub_main_push]
+      values   = [local.sub_env_dev]
     }
 
     condition {
@@ -178,7 +174,7 @@ data "aws_iam_policy_document" "ecr_push_trust" {
   }
 }
 
-# ─── eks-deploy: Push to main branch OR workflow_dispatch with environment=dev ───
+# EKS release verification uses the protected dev environment.
 data "aws_iam_policy_document" "eks_deploy_trust" {
   statement {
     effect = "Allow"
@@ -191,7 +187,7 @@ data "aws_iam_policy_document" "eks_deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.sub_main_push, local.sub_env_dev]
+      values   = [local.sub_env_dev]
     }
 
     condition {
@@ -217,6 +213,12 @@ resource "aws_iam_role_policy" "github_actions_tf_plan" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      {
+        Sid      = "DescribeAvailableAddons"
+        Effect   = "Allow"
+        Action   = ["eks:DescribeAddonVersions"]
+        Resource = "*"
+      },
       {
         Sid    = "ReadAWSResourcesForPlan"
         Effect = "Allow"
@@ -339,6 +341,16 @@ resource "aws_iam_policy" "github_actions_tf_apply_network" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      {
+        Sid    = "ManageFinGuardNatGateway"
+        Effect = "Allow"
+        Action = ["ec2:CreateNatGateway", "ec2:DeleteNatGateway"]
+        Resource = [
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:natgateway/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:subnet/*",
+          "arn:aws:ec2:eu-west-2:${data.aws_caller_identity.current.account_id}:elastic-ip/*"
+        ]
+      },
       {
         Sid    = "VPCCreate"
         Effect = "Allow"
@@ -550,6 +562,12 @@ resource "aws_iam_policy" "github_actions_tf_apply_eks" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid      = "DescribeAvailableAddons"
+        Effect   = "Allow"
+        Action   = ["eks:DescribeAddonVersions"]
+        Resource = "*"
+      },
+      {
         Sid      = "EKSCreateCluster"
         Effect   = "Allow"
         Action   = ["eks:CreateCluster"]
@@ -689,6 +707,12 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid      = "ProtectBootstrapRoles"
+        Effect   = "Deny"
+        Action   = ["iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRole", "iam:UpdateAssumeRolePolicy", "iam:PassRole"]
+        Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-github-actions-*"
+      },
+      {
         Sid    = "IAMCreate"
         Effect = "Allow"
         Action = [
@@ -712,6 +736,8 @@ resource "aws_iam_policy" "github_actions_tf_apply_iam" {
         Effect = "Allow"
         Action = [
           "iam:DeleteRole",
+          "iam:UpdateAssumeRolePolicy",
+          "iam:UpdateRole",
           "iam:DeletePolicy",
           "iam:PutRolePolicy",
           "iam:DeleteRolePolicy",
@@ -1139,6 +1165,18 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      {
+        Sid      = "ProtectBootstrapRoles"
+        Effect   = "Deny"
+        Action   = ["iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRole", "iam:UpdateAssumeRolePolicy", "iam:PassRole"]
+        Resource = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/finguard-dev-github-actions-*"
+      },
+      {
+        Sid      = "DescribeAvailableAddons"
+        Effect   = "Allow"
+        Action   = ["eks:DescribeAddonVersions"]
+        Resource = "*"
+      },
       # VPC & Networking - delete only project-tagged resources
       {
         Sid    = "VPCDestroy"
@@ -1146,6 +1184,7 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
         Action = [
           "ec2:DeleteVpc",
           "ec2:DeleteSubnet",
+          "ec2:DeleteNatGateway",
           "ec2:DeleteInternetGateway",
           "ec2:DeleteRouteTable",
           "ec2:DeleteRoute",
@@ -1217,6 +1256,8 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
           "iam:DeleteRole",
           "iam:DeletePolicy",
           "iam:DeleteRolePolicy",
+          "iam:GetRolePolicy",
+          "iam:ListRolePolicies",
           "iam:DetachRolePolicy",
           "iam:UntagRole"
         ]
@@ -1248,6 +1289,8 @@ resource "aws_iam_role_policy" "github_actions_tf_destroy" {
         Effect = "Allow"
         Action = [
           "route53:DeleteHostedZone",
+          "route53:ListResourceRecordSets",
+          "route53:ChangeResourceRecordSets",
           "route53:DisassociateVPCFromHostedZone"
         ]
         Resource = "arn:aws:route53:::hostedzone/*"
@@ -1436,11 +1479,11 @@ resource "aws_iam_role_policy" "github_actions_ecr_push" {
 }
 
 # =========================================================================
-# EKS DEPLOY ROLE - For kubectl/helm deployments via EKS Access Entry
+# EKS RELEASE VERIFIER - Read-only Kubernetes access via EKS Access Entry
 # =========================================================================
 resource "aws_iam_role" "github_actions_eks_deploy" {
   name               = "finguard-dev-github-actions-eks-deploy"
-  description        = "GitHub Actions role for EKS deployment (kubectl/helm via EKS Access Entry)"
+  description        = "GitHub Actions role for read-only FinGuard release verification"
   assume_role_policy = data.aws_iam_policy_document.eks_deploy_trust.json
   tags               = local.common_tags
 }
@@ -1451,45 +1494,10 @@ resource "aws_iam_role_policy" "github_actions_eks_deploy" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "EKSClusterAccess"
-        Effect = "Allow"
-        Action = [
-          "eks:DescribeCluster",
-          "eks:ListClusters",
-          "eks:AccessKubernetesApi"
-        ]
+        Sid      = "EKSClusterAccess"
+        Effect   = "Allow"
+        Action   = ["eks:DescribeCluster"]
         Resource = "arn:aws:eks:eu-west-2:${data.aws_caller_identity.current.account_id}:cluster/finguard-dev"
-      },
-      {
-        Sid    = "ECRGetAuthToken"
-        Effect = "Allow"
-        Action = [
-          "ecr:GetAuthorizationToken"
-        ]
-        Resource = "*"
-      },
-      {
-        Sid    = "ECRImagePull"
-        Effect = "Allow"
-        Action = [
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer",
-          "ecr:DescribeImages",
-          "ecr:DescribeRepositories",
-          "ecr:ListImages"
-        ]
-        Resource = [
-          "arn:aws:ecr:eu-west-2:${data.aws_caller_identity.current.account_id}:repository/finguard-dev/*"
-        ]
-      },
-      {
-        Sid    = "SSMParametersForKubeconfig"
-        Effect = "Allow"
-        Action = [
-          "ssm:GetParameter",
-          "ssm:GetParameters"
-        ]
-        Resource = "arn:aws:ssm:eu-west-2:${data.aws_caller_identity.current.account_id}:parameter/finguard/dev/*"
       },
       {
         Sid      = "STSAndIdentity"

@@ -1,0 +1,14 @@
+global:
+  imageRegistry: ""
+image:
+  repository: finguard
+  tag: kind
+  digest: ""
+  pullPolicy: Never
+workspace:
+  storageClassName: standard
+  accessMode: ReadWriteOnce
+serviceMonitor:
+  enabled: true
+verification:
+  enabled: true

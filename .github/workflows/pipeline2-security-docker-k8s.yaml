@@ -1,4 +1,4 @@
-name: Pipeline 2 - Security, Docker & Kubernetes Deploy
+name: FinGuard CI and GitOps delivery
 
 on:
   push:
@@ -7,258 +7,217 @@ on:
       - 'app/**'
       - '.checkov.yaml'
       - '.trivyignore'
-      - 'deploy/helm/finguard/**'
+      - 'deploy/helm/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
+      - '.github/scripts/verify-release.sh'
   pull_request:
     branches: [main]
     paths:
       - 'app/**'
       - '.checkov.yaml'
       - '.trivyignore'
-      - 'deploy/helm/finguard/**'
+      - 'deploy/helm/**'
       - '.github/workflows/pipeline2-security-docker-k8s.yaml'
+      - '.github/scripts/verify-release.sh'
   workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Validate locally on the runner, publish a release candidate, or verify a manually synced release'
+        type: choice
+        default: validate
+        options: [validate, publish, verify]
+      authorize_cloud_access:
+        description: 'Authorise the selected AWS operation in dev'
+        type: boolean
+        default: false
+      release_revision:
+        description: 'Full Git commit SHA manually synced in Argo CD. Required for verify.'
+        type: string
 
-# Permissions for OIDC, ECR, and SARIF
 permissions:
-  id-token: write
   contents: read
-  attestations: write
-  security-events: write  # For SARIF upload
 
 concurrency:
-  group: pipeline2-dev-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  group: finguard-delivery-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
 
 env:
   AWS_REGION: eu-west-2
   ECR_REGISTRY: 113462084471.dkr.ecr.eu-west-2.amazonaws.com
   CLUSTER_NAME: finguard-dev
-  K8S_NAMESPACE: finguard
 
 jobs:
-  # =========================================================================
-  # JOB 1: Code Quality & Security Scans (runs first, fast feedback)
-  # =========================================================================
-  security-scans:
-    name: Security Scans (Checkov + Trivy FS)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Test FinGuard application
-        run: |
-          python -m pip install --no-cache-dir -r app/requirements.txt
-          python -m unittest discover -s app -v
-
-      - name: Install Checkov
-        run: |
-          pip install --no-cache-dir checkov==2.3.217
-
-      - name: Run Checkov (Terraform)
-        id: checkov_tf
-        run: |
-          checkov -d infra/ --framework terraform \
-            --compact --quiet \
-            --output json --output-file checkov-results.json \
-            --output sarif --output-file checkov-results.sarif \
-            --skip-download
-
-      - name: Run Checkov (Helm-rendered K8s manifests)
-        id: checkov_k8s
-        run: |
-          # Render Helm chart and scan the output (not legacy k8s/base/)
-          helm template finguard deploy/helm/finguard --namespace finguard > /tmp/rendered.yaml
-          checkov -f /tmp/rendered.yaml --framework kubernetes \
-            --compact --quiet \
-            --config-file .checkov.yaml \
-            --output json --output-file checkov-k8s-results.json \
-            --output sarif --output-file checkov-k8s-results.sarif \
-            --skip-download
-
-      - name: Install Trivy (pinned)
-        id: install-trivy
-        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
-
-      - name: Run Trivy Filesystem Scan
-        id: trivy_fs
-        run: |
-          trivy fs --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress .
-
-      - name: Upload Checkov SARIF (Terraform)
-        if: always() && hashFiles('checkov-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: checkov-results.sarif
-          category: checkov-terraform
-        continue-on-error: true
-
-      - name: Upload Checkov SARIF (Kubernetes)
-        if: always() && hashFiles('checkov-k8s-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: checkov-k8s-results.sarif
-          category: checkov-kubernetes
-        continue-on-error: true
-
-  # =========================================================================
-  # JOB 2: Docker Build, Scan & Push to ECR
-  # =========================================================================
-  # ONLY runs on push to main (not PR) because it uses ecr-push OIDC role
-  # which is restricted to: repo:Faiz425/FinGuard-EKS:ref:refs/heads/main
-  docker-build-push:
-    name: Docker Build, Scan & Push
+  test-and-scan:
+    name: Test, lint, build and scan
+    if: github.event_name != 'workflow_dispatch' || inputs.operation != 'verify'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: security-scans
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Application regression tests
+        run: |
+          python -m pip install -r app/requirements.txt
+          python -m unittest discover -s app -v
+      - name: Helm lint and Checkov manifest scan
+        run: |
+          helm lint deploy/helm/finguard --namespace finguard --strict
+          helm lint deploy/helm/platform-gateway --namespace envoy-gateway-system --strict \
+            -f deploy/helm/platform-gateway/values-eks.yaml
+          helm template finguard deploy/helm/finguard --namespace finguard > "$RUNNER_TEMP/finguard.yaml"
+          helm template finguard-gateway deploy/helm/platform-gateway --namespace envoy-gateway-system \
+            -f deploy/helm/platform-gateway/values-eks.yaml >> "$RUNNER_TEMP/finguard.yaml"
+          python -m pip install checkov==3.4.15
+          checkov -f "$RUNNER_TEMP/finguard.yaml" --framework kubernetes --compact --quiet --skip-download
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: Scan repository
+        run: trivy fs --scanners vuln,secret --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress .
+      - name: Build image
+        run: docker build --pull --platform linux/amd64 --tag "finguard:$GITHUB_SHA" app
+      - name: Scan the image before publishing
+        run: |
+          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
+            --format json --output "$RUNNER_TEMP/trivy-results.json" "finguard:$GITHUB_SHA"
+      - name: Store image scan results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-results
+          path: ${{ runner.temp }}/trivy-results.json
+          retention-days: 7
+      - name: Save the scanned image for the protected publish job
+        if: >-
+          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+          inputs.operation == 'publish' && inputs.authorize_cloud_access
+        run: |
+          docker save "finguard:$GITHUB_SHA" --output "$RUNNER_TEMP/finguard-image.tar"
+          trivy image --format cyclonedx --output "$RUNNER_TEMP/sbom.cdx.json" "finguard:$GITHUB_SHA"
+      - name: Transfer the scanned image
+        if: >-
+          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+          inputs.operation == 'publish' && inputs.authorize_cloud_access
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scanned-image
+          path: |
+            ${{ runner.temp }}/finguard-image.tar
+            ${{ runner.temp }}/sbom.cdx.json
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Publish and sign the scanned image
+    needs: test-and-scan
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.operation == 'publish' && inputs.authorize_cloud_access
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
-      security-events: write
-      actions: read
     outputs:
-      image_digest: ${{ steps.build.outputs.digest }}
+      digest: ${{ steps.image.outputs.digest }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scanned-image
+          path: ${{ runner.temp }}
+      - name: Load the scanned image
+        run: docker load --input "$RUNNER_TEMP/finguard-image.tar"
+      - name: Authenticate to AWS through OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-ecr-push
           aws-region: ${{ env.AWS_REGION }}
-          audience: sts.amazonaws.com
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.ECR_REGISTRY }}/finguard-dev-app
-          tags: |
-            type=raw,value=${{ github.sha }}
-
-      - name: Build and push Docker image
-        id: build
-        uses: docker/build-push-action@v6  # renovate: datasource=github-releases depName=docker/build-push-action
-        with:
-          context: ./app
-          push: true
-          pull: true  # Always pull fresh base image to get latest distroless security fixes
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          platforms: linux/amd64
-          # SBOM generation for supply chain security
-          sbom: true
-          provenance: true
-
-      - name: Install Trivy
-        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
-
-      - name: Scan the candidate image by digest
-        env:
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      - name: Push image and read its registry digest
+        id: image
         run: |
-          IMAGE="$ECR_REGISTRY/finguard-dev-app@$IMAGE_DIGEST"
-          trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --format json --output trivy-results.json "$IMAGE"
-
-      - name: Upload Trivy Results (JSON)
-        if: always()
-        uses: actions/upload-artifact@v4
+          repository="$ECR_REGISTRY/finguard-dev-app"
+          docker tag "finguard:$GITHUB_SHA" "$repository:$GITHUB_SHA"
+          docker push "$repository:$GITHUB_SHA"
+          digest=$(aws ecr describe-images --repository-name finguard-dev-app \
+            --image-ids imageTag="$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          name: trivy-scan-results
-          path: trivy-results.json
-          retention-days: 7
-
-      - name: Sign image (cosign keyless)
-        uses: sigstore/cosign-installer@v3.7.0
-        with:
-          cosign-release: 'v2.2.4'
-
-      - name: Sign with cosign
+          cosign-release: v2.6.6
+      - name: Sign the digest with GitHub OIDC
         env:
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "$ECR_REGISTRY/finguard-dev-app@$IMAGE_DIGEST"
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          image="$ECR_REGISTRY/finguard-dev-app@$DIGEST"
+          cosign sign --yes "$image"
+          cosign attest --yes --type cyclonedx --predicate "$RUNNER_TEMP/sbom.cdx.json" "$image"
+          cosign verify --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image" >/dev/null
 
-  # =========================================================================
-  # JOB 3: GitOps Manifest Update (ArgoCD will deploy)
-  # =========================================================================
-  # ONLY runs on push to main (not PR) because it pushes to main branch
-  # and depends on docker-build-push which only runs on push
   gitops-update:
-    name: Update GitOps Manifest
+    name: Commit the published digest
+    needs: publish
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.operation == 'publish' && inputs.authorize_cloud_access
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: docker-build-push
-    outputs:
-      revision: ${{ steps.publish.outputs.revision }}
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - name: Publish scanned digest
-        id: publish
+      - name: Update the FinGuard Helm values on main
         env:
-          IMAGE_DIGEST: ${{ needs.docker-build-push.outputs.image_digest }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
-          set -euo pipefail
-          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           git fetch origin main
           git checkout --detach origin/main
-          if ! git diff --quiet "$GITHUB_SHA" HEAD -- app .github/workflows/pipeline2-security-docker-k8s.yaml; then
-            echo "::error::A newer application or pipeline revision is already on main"
+          values=deploy/helm/finguard/values.yaml
+          git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+          git diff --quiet "$GITHUB_SHA" HEAD -- app deploy/helm/finguard \
+            .github/workflows/pipeline2-security-docker-k8s.yaml ":(exclude)$values"
+          diff -u <(git show "$GITHUB_SHA:$values" | sed '/^  digest: /d') <(sed '/^  digest: /d' "$values")
+          original_digest=$(git show "$GITHUB_SHA:$values" | sed -n '/^  digest: /p')
+          current_digest=$(sed -n '/^  digest: /p' "$values")
+          if [[ "$current_digest" != "$original_digest" && "$current_digest" != "  digest: \"$DIGEST\"" ]]; then
+            echo 'The release digest changed after this run started. Dispatch a release from the current main revision.' >&2
             exit 1
           fi
-          values=deploy/helm/finguard/values.yaml
-          sed -i -E "s|^  digest: .*|  digest: \"$IMAGE_DIGEST\"|" "$values"
-          grep -Fx "  digest: \"$IMAGE_DIGEST\"" "$values"
+          sed -i -E "s|^  digest: .*|  digest: \"$DIGEST\"|" "$values"
+          grep -Fx "  digest: \"$DIGEST\"" "$values"
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$values"
           if ! git diff --cached --quiet; then
-            git commit -m "chore: deploy scanned FinGuard image [skip ci]"
+            git commit -m "chore: pin scanned FinGuard image [skip ci]"
             git push origin HEAD:main
           fi
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          revision=$(git rev-parse HEAD)
+          {
+            echo '### FinGuard release candidate'
+            printf '\n- Git revision `%s`\n- Expected image `%s/finguard-dev-app@%s`\n' "$revision" "$ECR_REGISTRY" "$DIGEST"
+            printf '\nReview the revision, sync it manually in Argo CD, then dispatch the verify operation with that revision.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  # =========================================================================
-  # JOB 4: Post-deployment verification (ArgoCD sync)
-  # =========================================================================
-  # Runs on push to main AND workflow_dispatch to main (requires eks-deploy OIDC role trust update)
-  # Depends on gitops-update and docker-build-push completing successfully
-  post-deploy:
-    name: Post-Deploy Verification
-    runs-on: self-hosted
-    defaults:
-      run:
-        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
+  verify:
+    name: Verify a manually synced GitOps release
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.operation == 'verify' && inputs.authorize_cloud_access
+    runs-on: [self-hosted, windows]
+    environment: dev
     timeout-minutes: 15
-    needs: [gitops-update, docker-build-push]
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     permissions:
       contents: read
       id-token: write
@@ -268,50 +227,33 @@ jobs:
         run: |
           if not exist "%ProgramFiles%\Git\bin\bash.exe" exit /b 1
           >> "%GITHUB_PATH%" echo %ProgramFiles%\Git\bin
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the image pinned by the approved Git revision
+        id: release
+        shell: bash
+        env:
+          RELEASE_REVISION: ${{ inputs.release_revision }}
+        run: |
+          [[ "$RELEASE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$RELEASE_REVISION" HEAD
+          digest=$(git show "$RELEASE_REVISION:deploy/helm/finguard/values.yaml" |
+            sed -nE 's/^  digest: "(sha256:[0-9a-f]{64})"$/\1/p')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "image=$ECR_REGISTRY/finguard-dev-app@$digest" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::113462084471:role/finguard-dev-github-actions-eks-deploy
           aws-region: ${{ env.AWS_REGION }}
-          audience: sts.amazonaws.com
-
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v4  # renovate: datasource=github-releases depName=azure/setup-kubectl
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
-          version: 'v1.32.0'  # Match EKS 1.32 cluster version
-
-      - name: Update kubeconfig
-        run: |
-          export KUBECONFIG="$RUNNER_TEMP/finguard-kubeconfig"
-          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
-          printf 'KUBECONFIG=%s\n' "$KUBECONFIG" >> "$GITHUB_ENV"
-
-      - name: Verify cluster connectivity
-        run: kubectl version --request-timeout=15s
-
-      - name: Verify Argo CD revision and deployment image
-        shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
+          version: v1.36.4
+      - name: Verify application, deployment and route conditions
+        shell: bash
         env:
-          EXPECTED_IMAGE: ${{ env.ECR_REGISTRY }}/finguard-dev-app@${{ needs.docker-build-push.outputs.image_digest }}
-          EXPECTED_REVISION: ${{ needs.gitops-update.outputs.revision }}
-        run: |
-          for i in {1..36}; do
-            status=$(kubectl get application finguard -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}/{.status.sync.revision}' 2>/dev/null || true)
-            image=$(kubectl get deployment finguard -n "$K8S_NAMESPACE" -o jsonpath='{.spec.template.spec.containers[?(@.name=="finguard")].image}' 2>/dev/null || true)
-            if [[ "$status" == Synced/Healthy/* && "$image" == "$EXPECTED_IMAGE" ]]; then
-              kubectl rollout status deployment/finguard -n "$K8S_NAMESPACE" --timeout=120s
-              health=$(MSYS_NO_PATHCONV=1 kubectl get --raw "/api/v1/namespaces/$K8S_NAMESPACE/services/http:finguard:80/proxy/health" --request-timeout=15s)
-              echo "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'
-              ready=$(MSYS_NO_PATHCONV=1 kubectl get --raw "/api/v1/namespaces/$K8S_NAMESPACE/services/http:finguard:80/proxy/ready" --request-timeout=15s)
-              echo "$ready" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'
-              echo "Verified image $image from GitOps release $EXPECTED_REVISION at synced revision ${status##*/}"
-              kubectl get ingress -n "$K8S_NAMESPACE"
-              exit 0
-            fi
-            echo "Argo CD: $status"
-            sleep 10
-          done
-          kubectl get applications -n argocd
-          kubectl get pods -n "$K8S_NAMESPACE" -o wide
-          exit 1
+          EXPECTED_IMAGE: ${{ steps.release.outputs.image }}
+          EXPECTED_REVISION: ${{ inputs.release_revision }}
+        run: bash .github/scripts/verify-release.sh

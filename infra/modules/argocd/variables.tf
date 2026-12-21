@@ -1,28 +1,7 @@
-variable "ca_certificate_base64" {
-  description = "Base64-encoded EKS cluster CA certificate (DER format, from Stage 1)"
-  type        = string
-}
-
-variable "cluster_name" {
-  description = "EKS cluster name"
-  type        = string
-}
-
-variable "cluster_endpoint" {
-  description = "EKS cluster endpoint"
-  type        = string
-}
-
 variable "project_name" {
   description = "Project name for resource naming"
   type        = string
   default     = "finguard"
-}
-
-variable "environment" {
-  description = "Environment name (dev, staging, prod)"
-  type        = string
-  default     = "dev"
 }
 
 variable "namespace" {
@@ -34,7 +13,6 @@ variable "namespace" {
 variable "chart_version" {
   description = "ArgoCD Helm chart version"
   type        = string
-  default     = "7.7.12"
 }
 
 variable "repo_url" {
@@ -43,13 +21,14 @@ variable "repo_url" {
 }
 
 variable "repo_path" {
-  description = "Path in repository for ArgoCD application manifests"
+  description = "Path in the repository to the FinGuard Helm chart."
   type        = string
-  default     = "deploy/argocd/applications"
+  default     = "deploy/helm/finguard"
 }
 
-variable "aws_region" {
-  description = "AWS region used by EKS token authentication"
+
+variable "git_revision" {
+  description = "Git branch or revision tracked by the FinGuard Application."
   type        = string
-  default     = "eu-west-2"
+  default     = "main"
 }

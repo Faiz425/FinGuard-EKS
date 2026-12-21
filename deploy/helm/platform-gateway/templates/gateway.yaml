@@ -1,0 +1,92 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: finguard
+  namespace: {{ .Release.Namespace }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: {{ .Values.proxy.replicas }}
+        {{- if gt (int .Values.proxy.replicas) 1 }}
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  gateway.envoyproxy.io/owning-gateway-name: finguard
+        {{- end }}
+        container:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+      {{- if gt (int .Values.proxy.replicas) 1 }}
+      envoyPDB:
+        minAvailable: 1
+      {{- end }}
+      envoyService:
+        type: {{ .Values.proxy.serviceType }}
+        {{- with .Values.proxy.loadBalancerClass }}
+        loadBalancerClass: {{ . }}
+        allocateLoadBalancerNodePorts: false
+        {{- end }}
+        {{- with .Values.proxy.loadBalancerSourceRanges }}
+        loadBalancerSourceRanges:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.proxy.serviceAnnotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: finguard-envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: finguard
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: finguard
+  namespace: {{ .Release.Namespace }}
+spec:
+  gatewayClassName: finguard-envoy
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- range prepend .Values.platformRoutes (dict "name" "finguard" "namespace" "finguard" "host" "finguard.local") }}
+    - name: https-{{ .name }}
+      hostname: {{ .host }}
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: finguard-{{ .name }}-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace }}
+    {{- end }}

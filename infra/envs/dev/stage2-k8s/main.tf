@@ -14,10 +14,6 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 2.10"
     }
-    time = {
-      source  = "hashicorp/time"
-      version = "~> 0.9"
-    }
   }
 
   backend "s3" {
@@ -39,167 +35,131 @@ data "aws_eks_cluster" "current" {
 
 locals {
   cluster_endpoint = data.aws_eks_cluster.current.endpoint
-  cluster_ca_data  = data.aws_eks_cluster.current.certificate_authority[0].data
+  cluster_ca       = base64decode(data.aws_eks_cluster.current.certificate_authority[0].data)
+  token_args       = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", "eu-west-2"]
+  gateway_ns       = "envoy-gateway-system"
+  envoy_version    = "v1.10.1"
+  chart_dir        = "${path.module}/../../../../deploy/helm/platform-gateway"
 }
 
-# IDs and IAM role ARNs come from Stage 1 remote state.
-variable "cluster_name" {
-  description = "EKS cluster name from Stage 1"
-  type        = string
-}
-
-variable "cluster_oidc_issuer_url" {
-  description = "EKS cluster OIDC issuer URL from Stage 1"
-  type        = string
-}
-
-variable "vpc_id" {
-  description = "VPC ID from Stage 1"
-  type        = string
-}
-
-variable "private_subnet_ids" {
-  description = "Private subnet IDs from Stage 1"
-  type        = list(string)
-}
-
-variable "public_subnet_ids" {
-  description = "Public subnet IDs from Stage 1"
-  type        = list(string)
-}
-
-# IRSA Role ARNs
-variable "nginx_ingress_role_arn" {
-  description = "NGINX Ingress IRSA role ARN"
-  type        = string
-}
-
-variable "prometheus_role_arn" {
-  description = "Prometheus IRSA role ARN"
-  type        = string
-}
-
-variable "grafana_role_arn" {
-  description = "Grafana IRSA role ARN"
-  type        = string
-}
-
-variable "cert_manager_role_arn" {
-  description = "CertManager IRSA role ARN"
-  type        = string
-}
-
-variable "external_dns_role_arn" {
-  description = "ExternalDNS IRSA role ARN"
-  type        = string
-}
-
-variable "grafana_admin_password" {
-  description = "Grafana admin password (sensitive)"
-  type        = string
-  sensitive   = true
-}
-
-# ─── Kubernetes provider (configured from live EKS metadata) ───
 provider "kubernetes" {
   host                   = local.cluster_endpoint
-  cluster_ca_certificate = base64decode(local.cluster_ca_data)
+  cluster_ca_certificate = local.cluster_ca
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"
     command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", "eu-west-2"]
+    args        = local.token_args
   }
 }
 
-# ─── Helm provider (configured from live EKS metadata) ───
 provider "helm" {
   kubernetes {
     host                   = local.cluster_endpoint
-    cluster_ca_certificate = base64decode(local.cluster_ca_data)
+    cluster_ca_certificate = local.cluster_ca
 
     exec {
       api_version = "client.authentication.k8s.io/v1beta1"
       command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", "eu-west-2"]
+      args        = local.token_args
     }
   }
 }
 
-# ─── NGINX Ingress Controller (Community NGINX, not ALB) ───
-module "nginx_ingress_controller" {
-  source        = "../../../modules/nginx-ingress-controller"
-  project_name  = "finguard"
-  environment   = "dev"
-  namespace     = "ingress-nginx"
-  chart_version = "4.11.3"
-  replica_count = 1
-}
-
-# ─── CertManager Module ───
 module "cert_manager" {
-  source                = "../../../modules/cert-manager"
-  cluster_name          = var.cluster_name
-  cluster_endpoint      = local.cluster_endpoint
-  ca_certificate_base64 = local.cluster_ca_data
-  cert_manager_role_arn = var.cert_manager_role_arn
-  prometheus_role_arn   = var.prometheus_role_arn
-  grafana_role_arn      = var.grafana_role_arn
-  project_name          = "finguard"
-  environment           = "dev"
-  namespace             = "cert-manager"
-  chart_version         = "v1.16.1"
+  source        = "../../../modules/cert-manager"
+  chart_version = "v1.22.0"
 }
 
-# ─── ExternalDNS Module ───
 module "external_dns" {
   source                = "../../../modules/external-dns"
-  cluster_name          = var.cluster_name
-  cluster_endpoint      = local.cluster_endpoint
-  ca_certificate_base64 = local.cluster_ca_data
   external_dns_role_arn = var.external_dns_role_arn
   vpc_id                = var.vpc_id
-  project_name          = "finguard"
-  environment           = "dev"
-  namespace             = "external-dns"
-  chart_version         = "1.15.0"
-  # Use private hosted zone for dev (no public domain cost)
-  domain_filter = "finguard.local"
-  txt_owner_id  = "finguard-dev"
+  chart_version         = "1.24.0"
+  domain_filter         = "finguard.local"
+  txt_owner_id          = "finguard-dev"
+
+  depends_on = [helm_release.gateway]
 }
 
-# ─── ArgoCD Module ───
 module "argocd" {
-  source                = "../../../modules/argocd"
-  cluster_name          = var.cluster_name
-  cluster_endpoint      = local.cluster_endpoint
-  ca_certificate_base64 = local.cluster_ca_data
-  project_name          = "finguard"
-  environment           = "dev"
-  namespace             = "argocd"
-  chart_version         = "7.7.12"
-  # Register the read-only deploy key in the Argo CD namespace.
-  repo_url  = "git@github.com:Faiz425/FinGuard-EKS.git"
-  repo_path = "deploy/helm/finguard"
+  source        = "../../../modules/argocd"
+  chart_version = "10.20.12"
+  repo_url      = var.gitops_repo_url
+  repo_path     = "deploy/helm/finguard"
+  git_revision  = var.gitops_revision
+
+  depends_on = [helm_release.envoy_gateway]
 }
 
-# ─── Monitoring Module ───
 module "monitoring" {
-  source                = "../../../modules/monitoring"
-  cluster_name          = var.cluster_name
-  cluster_endpoint      = local.cluster_endpoint
-  ca_certificate_base64 = local.cluster_ca_data
-  prometheus_role_arn   = var.prometheus_role_arn
-  grafana_role_arn      = var.grafana_role_arn
-  project_name          = "finguard"
-  environment           = "dev"
-  namespace             = "monitoring"
-  # kube-prometheus-stack version (includes Prometheus, Grafana, AlertManager, node-exporter, kube-state-metrics)
-  chart_version          = "67.0.0"
-  retention_days         = "15d"
-  storage_size           = "10Gi"
-  grafana_admin_password = var.grafana_admin_password
-  storage_class_name     = "gp3" # Dev monitoring uses ephemeral storage.
+  source               = "../../../modules/monitoring"
+  chart_version        = "96.8.2"
+  grafana_admin_secret = "finguard-grafana-admin"
+}
 
-  # No implicit dependency on nginx_ingress - monitoring is independent
+resource "kubernetes_namespace" "gateway" {
+  metadata {
+    name = local.gateway_ns
+  }
+}
+
+# The chart installs its pinned Gateway API and Envoy CRDs before the controller.
+resource "helm_release" "envoy_gateway" {
+  name       = "envoy-gateway"
+  repository = "oci://registry-1.docker.io/envoyproxy"
+  chart      = "gateway-helm"
+  version    = local.envoy_version
+  namespace  = kubernetes_namespace.gateway.metadata[0].name
+  timeout    = 600
+}
+
+resource "helm_release" "load_balancer_controller" {
+  name       = "aws-load-balancer-controller"
+  repository = "https://aws.github.io/eks-charts"
+  chart      = "aws-load-balancer-controller"
+  version    = "3.8.0"
+  namespace  = "kube-system"
+  timeout    = 600
+  values = [yamlencode({
+    clusterName                 = var.cluster_name
+    region                      = "eu-west-2"
+    vpcId                       = var.vpc_id
+    enableServiceMutatorWebhook = false
+    createIngressClassResource  = false
+    controllerConfig = {
+      featureGates = { NLBGatewayAPI = false, ALBGatewayAPI = false, GatewayListenerSet = false, ServiceTypeLoadBalancerOnly = true }
+    }
+    serviceAccount = {
+      annotations = { "eks.amazonaws.com/role-arn" = var.load_balancer_controller_role_arn }
+    }
+  })]
+}
+
+resource "helm_release" "gateway" {
+  name      = "finguard-gateway"
+  chart     = local.chart_dir
+  namespace = kubernetes_namespace.gateway.metadata[0].name
+  timeout   = 600
+
+  # A change to a checked-in template must produce a change to the Helm release.
+  values = [
+    file("${local.chart_dir}/values-eks.yaml"),
+    yamlencode({
+      sourceRevision = sha256(join("", [for f in sort(tolist(fileset(local.chart_dir, "**"))) : filesha256("${local.chart_dir}/${f}")]))
+      proxy = {
+        serviceAnnotations = {
+          "service.beta.kubernetes.io/aws-load-balancer-subnets" = join(",", var.private_subnet_ids)
+        }
+      }
+    })
+  ]
+
+  depends_on = [
+    helm_release.envoy_gateway,
+    helm_release.load_balancer_controller,
+    module.cert_manager,
+    module.monitoring,
+    module.argocd
+  ]
 }

@@ -1,4 +1,5 @@
 {{- $className := printf "%s-%s-workspace" .Release.Namespace (include "finguard.fullname" .) -}}
+{{- if not .Values.workspace.storageClassName }}
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
@@ -12,17 +13,20 @@ parameters:
   type: gp3
   encrypted: "true"
 ---
+{{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "finguard.fullname" . }}-workspace
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
   labels:
     {{- include "finguard.labels" . | nindent 4 }}
 spec:
-  storageClassName: {{ $className }}
+  storageClassName: {{ default $className .Values.workspace.storageClassName }}
   accessModes:
-    - ReadWriteOncePod
+    - {{ .Values.workspace.accessMode }}
   resources:
     requests:
       storage: {{ .Values.workspace.storageSize | quote }}

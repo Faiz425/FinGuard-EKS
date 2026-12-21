@@ -61,17 +61,10 @@ resource "aws_iam_role_policy_attachment" "eks_cni_policy" {
 }
 
 resource "aws_iam_role_policy_attachment" "ecr_readonly" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
   role       = aws_iam_role.eks_nodes.name
 }
 
-resource "aws_iam_role_policy_attachment" "cloudwatch_logs" {
-  policy_arn = "arn:aws:iam::aws:policy/CloudWatchLogsFullAccess"
-  role       = aws_iam_role.eks_nodes.name
-}
-
-
-# ─── KMS Key for EKS Secrets Encryption ───
 resource "aws_kms_key" "eks_secrets" {
   description             = "KMS key for EKS secrets encryption"
   deletion_window_in_days = 10
@@ -131,17 +124,22 @@ resource "aws_eks_cluster" "main" {
   version  = var.cluster_version
 
   vpc_config {
-    subnet_ids              = concat(var.private_subnet_ids, var.public_subnet_ids)
+    subnet_ids              = var.private_subnet_ids
     security_group_ids      = [var.security_group_eks_cluster_id]
     endpoint_private_access = true
-    endpoint_public_access  = true
-    public_access_cidrs     = var.cluster_public_access_cidrs
+    endpoint_public_access  = length(var.cluster_public_access_cidrs) > 0
+    public_access_cidrs     = length(var.cluster_public_access_cidrs) > 0 ? var.cluster_public_access_cidrs : null
+  }
+
+  upgrade_policy {
+    support_type = "STANDARD"
   }
 
   # Enable EKS Access Entries for IAM-based authentication
   # API_AND_CONFIG_MAP allows both Access Entries and legacy aws-auth ConfigMap
   access_config {
-    authentication_mode = "API_AND_CONFIG_MAP"
+    authentication_mode                         = "API_AND_CONFIG_MAP"
+    bootstrap_cluster_creator_admin_permissions = false
   }
 
   # Enable secrets encryption with KMS
@@ -165,12 +163,13 @@ resource "aws_eks_cluster" "main" {
     aws_iam_role_policy_attachment.eks_vpc_resource_controller,
   ]
 
-  # Checkov skip: Public endpoint REQUIRED for GitHub Actions OIDC kubectl/helm access (no bastion/VPN)
-  # checkov:skip=CKV_AWS_39:Public endpoint required for CI/CD access via GitHub Actions OIDC; secured by OIDC auth + RBAC
-  # Checkov skip: EKS 1.31 is a supported version (released Nov 2024); Checkov 2.3.217 doesn't recognize it yet
-  # checkov:skip=CKV_AWS_339:EKS version 1.31 is supported (released Nov 2024); Checkov version lag
-  # Checkov skip: CI/CD runners have dynamic IPs; mitigated by OIDC authentication + namespace-scoped RBAC
-  # checkov:skip=CKV_AWS_38:Public endpoint CIDR 0.0.0.0/0 required for GitHub Actions runners; secured by OIDC + RBAC
+  lifecycle {
+    # This creation-time attribute cannot be changed on the historical cluster.
+    ignore_changes = [access_config[0].bootstrap_cluster_creator_admin_permissions]
+  }
+
+  # checkov:skip=CKV_AWS_339:Stage 1 selects EKS 1.36, verified against the AWS supported version calendar. The module accepts an input for one-minor-at-a-time upgrades.
+  # checkov:skip=CKV_AWS_39:Optional public API only accepts explicit operator or runner CIDRs.
 }
 
 # ─── EKS Managed Node Group ───
@@ -178,7 +177,7 @@ resource "aws_eks_node_group" "primary" {
   cluster_name    = aws_eks_cluster.main.name
   node_group_name = var.node_group_name
   node_role_arn   = aws_iam_role.eks_nodes.arn
-  subnet_ids      = var.node_subnet_ids != null ? var.node_subnet_ids : var.private_subnet_ids
+  subnet_ids      = var.private_subnet_ids
 
   capacity_type  = var.node_capacity_type
   instance_types = var.node_instance_types
@@ -189,7 +188,11 @@ resource "aws_eks_node_group" "primary" {
     min_size     = var.node_min_size
   }
 
-  ami_type  = "AL2_x86_64"
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  ami_type  = "AL2023_x86_64_STANDARD"
   disk_size = 20
 
   labels = {
@@ -207,30 +210,22 @@ resource "aws_eks_node_group" "primary" {
     aws_iam_role_policy_attachment.eks_worker_node_policy,
     aws_iam_role_policy_attachment.eks_cni_policy,
     aws_iam_role_policy_attachment.ecr_readonly,
-    aws_iam_role_policy_attachment.cloudwatch_logs,
   ]
 }
 
-# ─── EKS Addons ───
-# VPC CNI (managed by EKS, but can be configured)
-# No addon_version pinned — let EKS use the default for the cluster version
-resource "aws_eks_addon" "vpc_cni" {
-  cluster_name = aws_eks_cluster.main.name
-  addon_name   = "vpc-cni"
-
-  tags = {
-    Project     = var.project_name
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
-
-  depends_on = [aws_eks_cluster.main]
+# Resolve the AWS-recommended add-on builds for the selected Kubernetes minor.
+data "aws_eks_addon_version" "default" {
+  for_each           = toset(["coredns", "kube-proxy"])
+  addon_name         = each.key
+  kubernetes_version = var.cluster_version
+  most_recent        = false
 }
 
 # CoreDNS
 resource "aws_eks_addon" "coredns" {
-  cluster_name = aws_eks_cluster.main.name
-  addon_name   = "coredns"
+  cluster_name  = aws_eks_cluster.main.name
+  addon_name    = "coredns"
+  addon_version = data.aws_eks_addon_version.default["coredns"].version
 
   tags = {
     Project     = var.project_name
@@ -238,13 +233,14 @@ resource "aws_eks_addon" "coredns" {
     ManagedBy   = "terraform"
   }
 
-  depends_on = [aws_eks_cluster.main]
+  depends_on = [aws_eks_node_group.primary]
 }
 
 # kube-proxy
 resource "aws_eks_addon" "kube_proxy" {
-  cluster_name = aws_eks_cluster.main.name
-  addon_name   = "kube-proxy"
+  cluster_name  = aws_eks_cluster.main.name
+  addon_name    = "kube-proxy"
+  addon_version = data.aws_eks_addon_version.default["kube-proxy"].version
 
   tags = {
     Project     = var.project_name
@@ -252,5 +248,5 @@ resource "aws_eks_addon" "kube_proxy" {
     ManagedBy   = "terraform"
   }
 
-  depends_on = [aws_eks_cluster.main]
+  depends_on = [aws_eks_node_group.primary]
 }

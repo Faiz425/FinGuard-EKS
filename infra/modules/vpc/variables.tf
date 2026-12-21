@@ -35,7 +35,7 @@ variable "environment" {
 }
 
 variable "enable_nat_gateway" {
-  description = "Enable NAT Gateway (costs ~£32/mo) — default false for cost savings"
+  description = "Enable the shared zonal NAT gateway for outbound private traffic."
   type        = bool
   default     = false
 }
@@ -44,9 +44,4 @@ variable "vpc_endpoints" {
   description = "VPC endpoints to create for private subnet egress"
   type        = list(string)
   default     = ["s3", "ecr.api", "ecr.dkr", "logs", "ec2"]
-}
-
-variable "eks_cluster_public_access_cidrs" {
-  description = "CIDR blocks allowed to access the EKS cluster public API endpoint (TCP 443). Must match the EKS cluster's public_access_cidrs setting for consistent network/API-layer restrictions. REQUIRED - no default to prevent unrestricted access."
-  type        = list(string)
 }

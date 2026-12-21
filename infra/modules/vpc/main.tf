@@ -42,7 +42,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = var.public_subnet_cidrs[count.index]
   availability_zone       = var.availability_zones[count.index]
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
 
   tags = merge(local.common_tags, {
     Name                     = "${var.project_name}-${var.environment}-public-${var.availability_zones[count.index]}"
@@ -50,8 +50,6 @@ resource "aws_subnet" "public" {
     "kubernetes.io/role/elb" = "1"
   })
 
-  # Checkov skip: Public subnets REQUIRED for NAT Gateways and NGINX NodePort access
-  # checkov:skip=CKV_AWS_130:Public subnets required for NAT Gateways (when enabled) and NGINX Ingress NodePort exposure; private workloads in private subnets
 }
 
 # ─── Private Subnets ───
@@ -102,9 +100,9 @@ resource "aws_route_table_association" "private" {
   route_table_id = var.enable_nat_gateway ? aws_route_table.private[count.index].id : aws_route_table.private[0].id
 }
 
-# ─── NAT Gateway (optional, cost ~£32/mo) ───
+# One zonal NAT gateway provides egress for both private subnets.
 resource "aws_eip" "nat" {
-  count  = var.enable_nat_gateway ? length(var.public_subnet_cidrs) : 0
+  count  = var.enable_nat_gateway ? 1 : 0
   domain = "vpc"
 
   tags = merge(local.common_tags, { Name = "${var.project_name}-${var.environment}-nat-eip-${count.index}" })
@@ -114,7 +112,7 @@ resource "aws_eip" "nat" {
 }
 
 resource "aws_nat_gateway" "main" {
-  count         = var.enable_nat_gateway ? length(var.public_subnet_cidrs) : 0
+  count         = var.enable_nat_gateway ? 1 : 0
   allocation_id = aws_eip.nat[count.index].id
   subnet_id     = aws_subnet.public[count.index].id
 
@@ -128,7 +126,7 @@ resource "aws_route" "private_nat" {
   count                  = var.enable_nat_gateway ? length(var.private_subnet_cidrs) : 0
   route_table_id         = aws_route_table.private[count.index].id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.main[count.index].id
+  nat_gateway_id         = aws_nat_gateway.main[0].id
 }
 
 # ─── VPC Endpoints (free, no NAT needed) ───
@@ -243,87 +241,4 @@ resource "aws_security_group" "eks_cluster" {
 
   # Checkov skip: SG attached to EKS cluster at creation (not visible in plan as separate attachment)
   # checkov:skip=CKV2_AWS_5:Security group attached to EKS cluster via vpc_config.security_group_ids at cluster creation
-}
-
-# ─── EKS Cluster Ingress: Public CIDR Access (managed as separate rule to avoid inline+rule ownership conflict) ───
-resource "aws_security_group_rule" "eks_cluster_from_public_cidr" {
-  type              = "ingress"
-  from_port         = 443
-  to_port           = 443
-  protocol          = "tcp"
-  security_group_id = aws_security_group.eks_cluster.id
-  cidr_blocks       = var.eks_cluster_public_access_cidrs
-  description       = "Allow HTTPS to EKS API from restricted CIDRs (matching public_access_cidrs)"
-}
-
-# ─── Security Group for EKS Worker Nodes ───
-resource "aws_security_group" "eks_nodes" {
-  name        = "${var.project_name}-${var.environment}-eks-nodes"
-  description = "EKS worker nodes security group"
-  vpc_id      = aws_vpc.main.id
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Allow all outbound from worker nodes (VPC endpoints for AWS APIs)"
-  }
-
-  tags = merge(local.common_tags, {
-    Name = "${var.project_name}-${var.environment}-eks-nodes-sg"
-  })
-
-  # Checkov skip: SG attached to EKS node group at creation (not visible in plan as separate attachment)
-  # checkov:skip=CKV2_AWS_5:Security group attached to EKS node group via node_group_security_group_ids at node group creation
-  # Checkov skip: EKS worker nodes need unrestricted egress to reach VPC endpoints (S3, ECR, CloudWatch, EC2) and pull container images
-  # checkov:skip=CKV_AWS_382:EKS worker nodes require unrestricted egress to access VPC endpoints for AWS APIs (S3, ECR, CloudWatch Logs, EC2) and container registries; traffic stays within AWS network
-}
-
-# ─── EKS Cluster Ingress Rules (cross-referencing) ───
-
-# Allow worker nodes to access the EKS API server
-resource "aws_security_group_rule" "eks_cluster_from_nodes" {
-  type                     = "ingress"
-  from_port                = 443
-  to_port                  = 443
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.eks_cluster.id
-  source_security_group_id = aws_security_group.eks_nodes.id
-  description              = "Allow worker nodes to access EKS API server"
-}
-
-# ─── EKS Worker Node Ingress Rules (cross-referencing) ───
-
-# Allow EKS control plane to communicate with worker nodes
-resource "aws_security_group_rule" "eks_nodes_from_cluster" {
-  type                     = "ingress"
-  from_port                = 1025
-  to_port                  = 65535
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.eks_nodes.id
-  source_security_group_id = aws_security_group.eks_cluster.id
-  description              = "Allow EKS control plane to communicate with worker nodes"
-}
-
-# Allow worker nodes to communicate with each other
-resource "aws_security_group_rule" "eks_nodes_self" {
-  type                     = "ingress"
-  from_port                = 0
-  to_port                  = 0
-  protocol                 = "-1"
-  security_group_id        = aws_security_group.eks_nodes.id
-  source_security_group_id = aws_security_group.eks_nodes.id
-  description              = "Allow worker nodes to communicate with each other"
-}
-
-# Allow internal VPC traffic to worker nodes (managed as separate rule to avoid inline+rule ownership conflict)
-resource "aws_security_group_rule" "eks_nodes_from_vpc_cidr" {
-  type              = "ingress"
-  from_port         = 0
-  to_port           = 0
-  protocol          = "-1"
-  security_group_id = aws_security_group.eks_nodes.id
-  cidr_blocks       = [var.vpc_cidr]
-  description       = "Allow internal VPC traffic to worker nodes"
 }

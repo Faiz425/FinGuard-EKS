@@ -1,0 +1,14 @@
+proxy:
+  serviceType: LoadBalancer
+  replicas: 2
+  loadBalancerClass: service.k8s.aws/nlb
+  loadBalancerSourceRanges: ["10.0.0.0/16"]
+  serviceAnnotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-attributes: load_balancing.cross_zone.enabled=true
+    service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: preserve_client_ip.enabled=true
+monitoring:
+  enabled: true
+verification:
+  enabled: true

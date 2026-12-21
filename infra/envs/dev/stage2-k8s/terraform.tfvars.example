@@ -1,18 +1,6 @@
-# Stage 2 Variables - Populate these from Stage 1 outputs
-# Run: terraform output -json (in stage1-aws) then fill these values
-
-cluster_name                        = "finguard-dev"
-cluster_oidc_issuer_url             = "https://oidc.eks.eu-west-2.amazonaws.com/id/<oidc-id>"
-vpc_id                              = "vpc-<vpc-id>"
-private_subnet_ids                  = ["subnet-<private-1>", "subnet-<private-2>"]
-public_subnet_ids                   = ["subnet-<public-1>", "subnet-<public-2>"]
-
-# IRSA Role ARNs (from Stage 1 iam module outputs)
-nginx_ingress_role_arn              = "arn:aws:iam::<account-id>:role/finguard-dev-nginx_ingress"
-prometheus_role_arn                 = "arn:aws:iam::<account-id>:role/finguard-dev-prometheus"
-grafana_role_arn                    = "arn:aws:iam::<account-id>:role/finguard-dev-grafana"
-cert_manager_role_arn               = "arn:aws:iam::<account-id>:role/finguard-dev-cert_manager"
-external_dns_role_arn               = "arn:aws:iam::<account-id>:role/finguard-dev-external_dns"
-
-# Grafana admin password (set via environment variable or tfvars)
-# grafana_admin_password = "changeme"
+cluster_name                      = "finguard-dev"
+vpc_id                            = "vpc-example"
+private_subnet_ids                = ["subnet-example-a", "subnet-example-b"]
+load_balancer_controller_role_arn = "arn:aws:iam::123456789012:role/finguard-dev-load_balancer_controller"
+external_dns_role_arn             = "arn:aws:iam::123456789012:role/finguard-dev-external_dns"
+# gitops_repo_url and gitops_revision default to the FinGuard public repository and main.

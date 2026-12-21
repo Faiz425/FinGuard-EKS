@@ -1,141 +1,28 @@
-
-# ArgoCD Module - GitOps Continuous Delivery
-# Usage: module "argocd" { source = "../../modules/argocd" ... }
-
 terraform {
   required_providers {
-    kubernetes = {
-      source  = "hashicorp/kubernetes"
-      version = "~> 2.23"
-    }
-    helm = {
-      source  = "hashicorp/helm"
-      version = "~> 2.10"
-    }
-    time = {
-      source  = "hashicorp/time"
-      version = "~> 0.9"
-    }
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.4"
-    }
+    kubernetes = { source = "hashicorp/kubernetes" }
+    helm       = { source = "hashicorp/helm" }
   }
 }
 
-locals {
-  common_tags = {
-    Project     = var.project_name
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
-}
-
-# ─── Providers (configured for EKS cluster) ───
-provider "kubernetes" {
-  host                   = var.cluster_endpoint
-  cluster_ca_certificate = base64decode(var.ca_certificate_base64)
-
-  exec {
-    api_version = "client.authentication.k8s.io/v1beta1"
-    command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.aws_region]
-  }
-}
-
-provider "helm" {
-  kubernetes {
-    host                   = var.cluster_endpoint
-    cluster_ca_certificate = base64decode(var.ca_certificate_base64)
-
-    exec {
-      api_version = "client.authentication.k8s.io/v1beta1"
-      command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.aws_region]
-    }
-  }
-}
-
-# ─── Namespace ───
 resource "kubernetes_namespace" "argocd" {
   metadata {
     name = var.namespace
-    labels = {
-      name = var.namespace
-    }
   }
 }
 
-# ─── ArgoCD Helm Release ───
 resource "helm_release" "argocd" {
-  name       = "argocd"
-  repository = "https://argoproj.github.io/argo-helm"
-  chart      = "argo-cd"
-  version    = var.chart_version
-  namespace  = var.namespace
-
-  # Increased timeout: 20 minutes (1200s) with NO atomic rollback
-  # Disable atomic to preserve resources on failure for debugging
-  timeout         = 1200
-  wait_for_jobs   = true
-  atomic          = false
-  cleanup_on_fail = false
-  reuse_values    = true
-  reset_values    = false
-
-  values = [file("${path.module}/values/argocd.yaml.tpl")]
-
-  depends_on = [kubernetes_namespace.argocd]
+  name          = "argocd"
+  repository    = "https://argoproj.github.io/argo-helm"
+  chart         = "argo-cd"
+  version       = var.chart_version
+  namespace     = kubernetes_namespace.argocd.metadata[0].name
+  timeout       = 600
+  wait_for_jobs = true
+  reset_values  = true
+  values        = [file("${path.module}/values/argocd.yaml.tpl")]
 }
 
-# ─── Wait for ArgoCD CRDs to be registered ───
-# The Helm release installs AppProject and Application CRDs.
-# Terraform's Kubernetes provider validates manifests during plan by querying the API server.
-# This sleep ensures CRDs are registered before kubernetes_manifest resources are planned/applied.
-resource "time_sleep" "wait_for_argocd_crds" {
-  depends_on = [helm_release.argocd]
-
-  create_duration = "60s"
-}
-
-# ─── ArgoCD ConfigMap (argocd-cm) ───
-resource "kubernetes_manifest" "argocd_cm" {
-  count = 0
-  manifest = {
-    apiVersion = "v1"
-    kind       = "ConfigMap"
-    metadata = {
-      name      = "argocd-cm"
-      namespace = var.namespace
-    }
-    data = {
-      "application.instanceLabelKey" = "argocd.argoproj.io/instance"
-      "server.insecure"              = "true"
-      "server.rootpath"              = "/argocd"
-    }
-  }
-  depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
-}
-
-# ─── ArgoCD RBAC ConfigMap (argocd-rbac-cm) ───
-resource "kubernetes_manifest" "argocd_rbac_cm" {
-  count = 0
-  manifest = {
-    apiVersion = "v1"
-    kind       = "ConfigMap"
-    metadata = {
-      name      = "argocd-rbac-cm"
-      namespace = var.namespace
-    }
-    data = {
-      "policy.default" = "role:readonly"
-      "policy.csv"     = "p,role:admin,applications,*,*,*,allow\np,role:admin,clusters,*,*,*,allow\np,role:admin,repositories,*,*,*,allow\np,role:admin,projects,*,*,*,allow\np,role:admin,gpgkeys,*,*,*,allow\np,role:readonly,applications,get,*,*,allow\np,role:readonly,clusters,get,*,*,allow\np,role:readonly,repositories,get,*,*,allow\np,role:readonly,projects,get,*,*,allow"
-    }
-  }
-  depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
-}
-
-# ─── ArgoCD Project ───
 resource "kubernetes_manifest" "argocd_project" {
   manifest = {
     apiVersion = "argoproj.io/v1alpha1"
@@ -151,25 +38,31 @@ resource "kubernetes_manifest" "argocd_project" {
       ]
       destinations = [
         {
-          namespace = "*"
+          namespace = "finguard"
           server    = "https://kubernetes.default.svc"
         }
       ]
       clusterResourceWhitelist = [
         {
-          group = "*"
-          kind  = "*"
+          group = ""
+          kind  = "Namespace"
+        },
+        {
+          group = "storage.k8s.io"
+          kind  = "StorageClass"
         }
       ]
       namespaceResourceWhitelist = [
-        {
-          group = "*"
-          kind  = "*"
-        }
+        for resource in [
+          ["", "Service"], ["", "ServiceAccount"], ["", "PersistentVolumeClaim"],
+          ["apps", "Deployment"], ["networking.k8s.io", "NetworkPolicy"],
+          ["monitoring.coreos.com", "ServiceMonitor"], ["gateway.networking.k8s.io", "HTTPRoute"],
+          ["rbac.authorization.k8s.io", "Role"], ["rbac.authorization.k8s.io", "RoleBinding"]
+        ] : { group = resource[0], kind = resource[1] }
       ]
     }
   }
-  depends_on = [helm_release.argocd, time_sleep.wait_for_argocd_crds]
+  depends_on = [helm_release.argocd]
 }
 
 # ─── ArgoCD Application for FinGuard ───
@@ -181,7 +74,7 @@ resource "kubernetes_manifest" "argocd_application_finguard" {
       name      = "finguard"
       namespace = var.namespace
       labels = {
-        "argocd.argoproj.io/instance" = "argocd"
+        "app.kubernetes.io/part-of" = "finguard"
       }
       finalizers = ["resources-finalizer.argocd.argoproj.io"]
     }
@@ -189,7 +82,7 @@ resource "kubernetes_manifest" "argocd_application_finguard" {
       project = var.project_name
       source = {
         repoURL        = var.repo_url
-        targetRevision = "main"
+        targetRevision = var.git_revision
         path           = var.repo_path
       }
       destination = {
@@ -197,25 +90,19 @@ resource "kubernetes_manifest" "argocd_application_finguard" {
         namespace = "finguard"
       }
       syncPolicy = {
+        # A merge updates the comparison only. An operator must authorise a sync.
         automated = {
-          prune    = true
-          selfHeal = true
+          enabled = false
         }
+        retry = { limit = 5 }
         syncOptions = [
           "CreateNamespace=true",
           "PrunePropagationPolicy=foreground",
-          "PruneLast=true"
+          "PruneLast=true",
+          "SkipDryRunOnMissingResource=true"
         ]
       }
     }
   }
   depends_on = [kubernetes_manifest.argocd_project]
-}
-
-removed {
-  from = local_file.argocd_values
-
-  lifecycle {
-    destroy = false
-  }
 }

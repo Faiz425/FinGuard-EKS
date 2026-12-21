@@ -1,16 +1,22 @@
+crds:
+  upgradeJob:
+    enabled: true
+
 # Disable global registry prefix to avoid double-prefixing image URLs
 global:
   registry: ""
 
-# ServiceAccount configuration - use pre-created IRSA accounts
+# Use the service accounts managed by Terraform.
 prometheus:
   serviceAccount:
     name: prometheus
     create: false
   prometheusSpec:
     retention: ${retention_days}
+    retentionSize: 2GB
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
+    externalUrl: https://prometheus.finguard.local
     enableRemoteWriteReceiver: false
     resources:
       requests:
@@ -19,10 +25,6 @@ prometheus:
       limits:
         cpu: ${prometheus_limits_cpu}
         memory: ${prometheus_limits_memory}
-    image:
-      repository: prometheus/prometheus
-      tag: v2.53.2
-      pullPolicy: IfNotPresent
     ${is_dev ? "storageSpec:\n      emptyDir: {}" : "storageSpec:\n      volumeClaimTemplate:\n        spec:\n          resources:\n            requests:\n              storage: ${storage_size}\n          storageClassName: ${storage_class_name}"}
 
 # Disable control-plane components
@@ -42,12 +44,14 @@ coreDns:
   enabled: false
 
 grafana:
+  grafana.ini:
+    server:
+      root_url: https://grafana.finguard.local
   enabled: true
-  adminPassword: ${jsonencode(grafana_admin_password)}
-  image:
-    repository: grafana/grafana
-    tag: 10.4.1
-    pullPolicy: IfNotPresent
+  admin:
+    existingSecret: ${jsonencode(grafana_admin_secret)}
+    userKey: admin-user
+    passwordKey: admin-password
   sidecar:
     dashboards:
       enabled: true
@@ -73,10 +77,6 @@ prometheusOperator:
     enabled: true
     patch:
       enabled: true
-  image:
-    repository: prometheus-operator/prometheus-operator
-    tag: v0.79.0
-    pullPolicy: IfNotPresent
   kubeletEndpointsEnabled: true
 
 alertmanager:
@@ -84,10 +84,8 @@ alertmanager:
 
 nodeExporter:
   enabled: true
-  image:
-    repository: prometheus/node-exporter
-    tag: v1.8.1
-    pullPolicy: IfNotPresent
+
+prometheus-node-exporter:
   resources:
     requests:
       cpu: ${nodeexporter_requests_cpu}
@@ -105,10 +103,8 @@ nodeExporter:
 
 kubeStateMetrics:
   enabled: true
-  image:
-    repository: kube-state-metrics/kube-state-metrics
-    tag: v2.10.1
-    pullPolicy: IfNotPresent
+
+kube-state-metrics:
   resources:
     requests:
       cpu: ${ksmetrics_requests_cpu}

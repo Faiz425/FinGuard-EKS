@@ -27,31 +27,6 @@ locals {
   }
 }
 
-# ─── Providers (configured for EKS cluster) ───
-provider "kubernetes" {
-  host                   = var.cluster_endpoint
-  cluster_ca_certificate = base64decode(var.ca_certificate_base64)
-
-  exec {
-    api_version = "client.authentication.k8s.io/v1beta1"
-    command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.aws_region]
-  }
-}
-
-provider "helm" {
-  kubernetes {
-    host                   = var.cluster_endpoint
-    cluster_ca_certificate = base64decode(var.ca_certificate_base64)
-
-    exec {
-      api_version = "client.authentication.k8s.io/v1beta1"
-      command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.aws_region]
-    }
-  }
-}
-
 # ─── Namespace ───
 resource "kubernetes_namespace" "external_dns" {
   metadata {
@@ -82,108 +57,38 @@ resource "helm_release" "external_dns" {
   version    = var.chart_version
   namespace  = var.namespace
 
-  # Increased timeout: 20 minutes (1200s) with NO atomic rollback
-  # Disable atomic to preserve resources on failure for debugging
-  timeout         = 1200
-  wait_for_jobs   = true
-  atomic          = false
-  cleanup_on_fail = false
-  reuse_values    = true
+  timeout       = 600
+  wait_for_jobs = true
+  reset_values  = true
+  values = [yamlencode({
+    provider       = { name = "aws" }
+    serviceAccount = { name = "external-dns", create = false }
+    domainFilters  = [var.domain_filter]
+    sources        = ["gateway-httproute"]
+    txtOwnerId     = var.txt_owner_id
+    policy         = "sync"
+    env            = [{ name = "AWS_REGION", value = "eu-west-2" }]
+    extraArgs = [
+      "--aws-zone-type=private",
+      "--zone-id-filter=${aws_route53_zone.private[0].zone_id}",
+      "--gateway-name=finguard",
+      "--gateway-namespace=envoy-gateway-system"
+    ]
+    resources = {
+      requests = { cpu = "25m", memory = "64Mi" }
+      limits   = { memory = "128Mi" }
+    }
+  })]
 
-  # Use pre-created ServiceAccount with IRSA
-  set {
-    name  = "serviceAccount.name"
-    value = "external-dns"
-  }
-  set {
-    name  = "serviceAccount.create"
-    value = "false"
-  }
-
-  # ExternalDNS configuration
-  set {
-    name  = "provider.name"
-    value = "aws"
-  }
-  set {
-    name  = "domainFilters[0]"
-    value = var.domain_filter
-  }
-  set {
-    name  = "txtOwnerId"
-    value = var.txt_owner_id
-  }
-  set {
-    name  = "policy"
-    value = "sync"
-  }
-  set {
-    name  = "env[0].name"
-    value = "AWS_REGION"
-  }
-  set {
-    name  = "env[0].value"
-    value = "eu-west-2"
-  }
-  set {
-    name  = "extraArgs[0]"
-    value = "--aws-zone-type=private"
-  }
-  set {
-    name  = "txtPrefix"
-    value = ""
-  }
-  set {
-    name  = "interval"
-    value = "1m"
-  }
-  set {
-    name  = "logLevel"
-    value = "info"
-  }
-  set {
-    name  = "sources[0]"
-    value = "ingress"
-  }
-
-  # Resource limits for dev
-  set {
-    name  = "resources.limits.cpu"
-    value = "100m"
-  }
-  set {
-    name  = "resources.limits.memory"
-    value = "100Mi"
-  }
-  set {
-    name  = "resources.requests.cpu"
-    value = "50m"
-  }
-  set {
-    name  = "resources.requests.memory"
-    value = "50Mi"
-  }
-
-  # Use official public images (registry.k8s.io)
-  # Chart uses image.repository (not separate registry field)
-  # Full path: registry.k8s.io/external-dns/external-dns
-  set {
-    name  = "image.repository"
-    value = "registry.k8s.io/external-dns/external-dns"
-  }
-  set {
-    name  = "image.tag"
-    value = "v0.15.0"
-  }
-
-  depends_on = [kubernetes_namespace.external_dns, kubernetes_service_account.external_dns]
+  depends_on = [kubernetes_service_account.external_dns, aws_iam_role_policy.external_dns]
 }
 
 # ─── Private Hosted Zone for dev (no public domain cost) ───
 resource "aws_route53_zone" "private" {
-  count = var.create_private_zone ? 1 : 0
+  count = 1
 
-  name = var.domain_filter
+  name          = var.domain_filter
+  force_destroy = true
   vpc {
     vpc_id = var.vpc_id
   }
@@ -197,4 +102,24 @@ resource "aws_route53_zone" "private" {
   # checkov:skip=CKV2_AWS_38:DNSSEC signing not applicable to private hosted zones; only public zones support DNSSEC
   # CKV2_AWS_39: Query logging not justified for dev private zone; adds cost with minimal operational benefit
   # checkov:skip=CKV2_AWS_39:Query logging not enabled for dev private hosted zone; cost optimization
+}
+
+resource "aws_iam_role_policy" "external_dns" {
+  name = "finguard-private-dns"
+  role = basename(var.external_dns_role_arn)
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["route53:ListHostedZones"]
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["route53:ListResourceRecordSets", "route53:ChangeResourceRecordSets"]
+        Resource = aws_route53_zone.private[0].arn
+      }
+    ]
+  })
 }

@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - 'infra/**'
+      - 'deploy/helm/platform-gateway/**'
       - '.github/scripts/**'
       - '.github/workflows/pipeline1-terraform.yaml'
   pull_request:
     branches: [main]
     paths:
       - 'infra/**'
+      - 'deploy/helm/platform-gateway/**'
       - '.github/scripts/**'
       - '.github/workflows/pipeline1-terraform.yaml'
   workflow_dispatch:
@@ -31,7 +33,7 @@ on:
           - stage1-aws
           - stage2-k8s
       action:
-        description: 'Terraform action (required for stage2-k8s and destroy; ignored for stage1-aws which runs plan→apply in sequence)'
+        description: 'Terraform action. Bootstrap applies only to Stage 2. Stage 1 destroy tears down both stages.'
         required: true
         default: 'plan'
         type: choice
@@ -40,13 +42,17 @@ on:
           - apply
           - destroy
           - bootstrap
+      authorize_cloud_access:
+        description: 'Authorise the selected AWS operation in dev'
+        type: boolean
+        default: false
       cluster_public_access_cidrs:
-        description: 'CIDR blocks for EKS public API access as JSON array (e.g., ["203.0.113.42/32"]). REQUIRED for stage1-aws plan/apply - no default to prevent unrestricted access.'
+        description: 'EKS API CIDRs as JSON. Use [] for private-only access or approved public CIDRs.'
         required: false
         type: string
 
 concurrency:
-  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ inputs.stage || 'stage1-aws' }}-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: pipeline1-${{ inputs.environment || 'dev' }}-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 
 permissions:
@@ -72,10 +78,12 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -88,11 +96,12 @@ jobs:
         run: |
           set -euo pipefail
           for dir in \
+            infra/bootstrap \
             infra/bootstrap-github-actions \
             "$STAGE1_DIR" \
             "$STAGE2_DIR"; do
             echo "::group::Validate $dir"
-            terraform -chdir="$dir" init -backend=false
+            terraform -chdir="$dir" init -backend=false -lockfile=readonly
             terraform -chdir="$dir" validate
             echo "::endgroup::"
           done
@@ -107,16 +116,18 @@ jobs:
       actions: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Install Checkov and jq
         run: |
-          python -m pip install --no-cache-dir "checkov>=3,<4"
+          python -m pip install --no-cache-dir "checkov==3.4.15"
           sudo apt-get update
           sudo apt-get install -y jq
 
@@ -160,7 +171,7 @@ jobs:
 
       - name: Upload Checkov Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: checkov-results
           path: |
@@ -171,7 +182,7 @@ jobs:
 
       - name: Upload Checkov SARIF
         if: always() && hashFiles('checkov-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: checkov-results.sarif
           category: checkov-terraform
@@ -218,28 +229,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage1-aws' && (inputs.action == 'plan' || inputs.action == 'apply')
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.stage == 'stage1-aws' && (inputs.action == 'plan' || inputs.action == 'apply')
+    environment: dev
     permissions:
       contents: read
       id-token: write
-      pull-requests: write
     env:
-      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
+      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs || '[]' }}
+      TF_VAR_operator_role_arn: ${{ vars.EKS_OPERATOR_ROLE_ARN }}
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-plan
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -252,7 +268,7 @@ jobs:
         shell: bash
         run: |
           jq -en --argjson cidrs "$TF_VAR_cluster_public_access_cidrs" '
-            $cidrs | type == "array" and length > 0
+            $cidrs | type == "array"
               and all(.[]; type == "string" and test("/[1-9][0-9]*$"))
           '
 
@@ -277,26 +293,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [tf-plan-stage1]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage1-aws' && inputs.action == 'apply'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.stage == 'stage1-aws' && inputs.action == 'apply'
     environment: ${{ inputs.environment || 'dev' }}
     env:
-      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs }}
+      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs || '[]' }}
+      TF_VAR_operator_role_arn: ${{ vars.EKS_OPERATOR_ROLE_ARN }}
     permissions:
       contents: read
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -328,10 +349,10 @@ jobs:
         shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 30
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'destroy'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.action == 'destroy'
     environment: ${{ inputs.environment || 'dev' }}
-    env:
-      TF_VAR_grafana_admin_password: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
     permissions:
       contents: read
       id-token: write
@@ -343,17 +364,19 @@ jobs:
           >> "%GITHUB_PATH%" echo %ProgramFiles%\Git\bin
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-destroy
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -364,6 +387,19 @@ jobs:
       - name: Terraform Init (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
         run: terraform init -reconfigure
+
+      - name: Drain the Gateway load balancer before removing its controllers
+        run: |
+          temp_dir=$(mktemp -d)
+          trap 'rm -f "$temp_dir/kubeconfig"; rmdir "$temp_dir"' EXIT
+          export KUBECONFIG="$temp_dir/kubeconfig"
+          aws eks update-kubeconfig --name finguard-dev --region "$AWS_REGION" >/dev/null
+          kubectl -n envoy-gateway-system delete gateway finguard --ignore-not-found
+          services=$(kubectl -n envoy-gateway-system get services --ignore-not-found \
+            -l gateway.envoyproxy.io/owning-gateway-name=finguard -o name)
+          for service in $services; do
+            kubectl -n envoy-gateway-system wait --for=delete "$service" --timeout=10m
+          done
 
       - name: Terraform Destroy (stage2-k8s)
         working-directory: ${{ env.STAGE2_DIR }}
@@ -376,24 +412,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [tf-format-validate, tf-destroy-stage2]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage1-aws' && inputs.action == 'destroy'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.stage == 'stage1-aws' && inputs.action == 'destroy'
     environment: ${{ inputs.environment || 'dev' }}
+    env:
+      TF_VAR_cluster_public_access_cidrs: ${{ inputs.cluster_public_access_cidrs || '[]' }}
+      TF_VAR_operator_role_arn: ${{ vars.EKS_OPERATOR_ROLE_ARN }}
     permissions:
       contents: read
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-destroy
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -401,56 +444,6 @@ jobs:
       - name: Terraform Init (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
         run: terraform init -reconfigure
-
-      - name: Delete all ECR images (pre-destroy cleanup)
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Deleting all images from ECR repositories matching finguard-${TF_ENV}-*..."
-
-          # List all repositories with the project prefix
-          REPOS=$(aws ecr describe-repositories \
-            --repository-name-prefix "finguard-${TF_ENV}-" \
-            --query 'repositories[].repositoryName' \
-            --output text)
-
-          if [ -z "$REPOS" ] || [ "$REPOS" = "None" ]; then
-            echo "No ECR repositories found with prefix finguard-dev-"
-            exit 0
-          fi
-
-          for REPO in $REPOS; do
-            echo "Processing repository: $REPO"
-
-            # Get all image IDs (handles pagination automatically with --query)
-            IMAGE_IDS=$(aws ecr list-images \
-              --repository-name "$REPO" \
-              --query 'imageIds' \
-              --output json)
-
-            if [ "$IMAGE_IDS" = "[]" ] || [ -z "$IMAGE_IDS" ]; then
-              echo "  No images to delete in $REPO"
-              continue
-            fi
-
-            # Count images
-            COUNT=$(echo "$IMAGE_IDS" | jq 'length')
-            echo "  Found $COUNT image(s) to delete"
-
-            # Delete in batches of up to 100 (API limit)
-            # Use jq to split array into chunks of 100
-            echo "$IMAGE_IDS" | jq -c '._nwise(100)' | while read -r BATCH; do
-              echo "  Deleting batch of $(echo "$BATCH" | jq 'length') image(s)..."
-              aws ecr batch-delete-image \
-                --repository-name "$REPO" \
-                --image-ids "$BATCH" \
-                --output text >/dev/null
-            done
-
-            echo "  Completed cleanup for $REPO"
-          done
-
-          echo "ECR image cleanup complete"
 
       - name: Terraform Destroy (stage1-aws)
         working-directory: ${{ env.STAGE1_DIR }}
@@ -465,9 +458,9 @@ jobs:
     timeout-minutes: 20
     environment: ${{ inputs.environment || 'dev' }}
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage2-k8s' && inputs.action == 'plan'
-    env:
-      TF_VAR_grafana_admin_password: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.stage == 'stage2-k8s' && inputs.action == 'plan'
     permissions:
       contents: read
       id-token: write
@@ -479,18 +472,20 @@ jobs:
           >> "%GITHUB_PATH%" echo %ProgramFiles%\Git\bin
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Helm refresh needs to read release Secrets in the protected dev environment.
       - name: Configure Stage 2 AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -527,10 +522,10 @@ jobs:
         shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage2-k8s' && inputs.action == 'bootstrap'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.stage == 'stage2-k8s' && inputs.action == 'bootstrap'
     environment: ${{ inputs.environment || 'dev' }}
-    env:
-      TF_VAR_grafana_admin_password: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
     permissions:
       contents: read
       id-token: write
@@ -542,17 +537,19 @@ jobs:
           >> "%GITHUB_PATH%" echo %ProgramFiles%\Git\bin
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -569,24 +566,8 @@ jobs:
         run: |
           terraform apply -parallelism=2 -lock-timeout=5m -auto-approve \
             -target=module.argocd.helm_release.argocd \
-            -target=module.argocd.time_sleep.wait_for_argocd_crds \
             -target=module.cert_manager.helm_release.cert_manager \
-            -target=module.cert_manager.time_sleep.wait_for_cert_manager_crds \
-            -target=module.external_dns.helm_release.external_dns \
-            -target=module.nginx_ingress_controller.helm_release.nginx_ingress \
-            -target=module.monitoring.helm_release.kube_prometheus_stack \
-            -target=module.monitoring.time_sleep.wait_for_monitoring_crds \
-            -target=module.argocd.kubernetes_namespace.argocd \
-            -target=module.cert_manager.kubernetes_namespace.cert_manager \
-            -target=module.external_dns.kubernetes_namespace.external_dns \
-            -target=module.nginx_ingress_controller.kubernetes_namespace.ingress_nginx \
             -target=module.monitoring.kubernetes_namespace.monitoring \
-            -target=module.cert_manager.kubernetes_service_account.cert_manager \
-            -target=module.external_dns.kubernetes_service_account.external_dns \
-            -target=module.monitoring.kubernetes_service_account.prometheus \
-            -target=module.monitoring.kubernetes_service_account.grafana \
-            -target=module.monitoring.kubernetes_service_account.node_exporter \
-            -target=module.monitoring.kubernetes_service_account.kube_state_metrics \
             -var-file="$RUNNER_TEMP/stage2-generated.tfvars.json"
 
       - name: Verify Bootstrap
@@ -601,10 +582,10 @@ jobs:
         shell: 'bash --noprofile --norc -e -o pipefail "{0}"'
     timeout-minutes: 60
     needs: [tf-format-validate, tf-security-scan]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_cloud_access &&
+      inputs.stage == 'stage2-k8s' && inputs.action == 'apply'
     environment: ${{ inputs.environment || 'dev' }}
-    env:
-      TF_VAR_grafana_admin_password: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
     permissions:
       contents: read
       id-token: write
@@ -616,17 +597,19 @@ jobs:
           >> "%GITHUB_PATH%" echo %ProgramFiles%\Git\bin
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS Credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/finguard-${{ env.TF_ENV }}-github-actions-tf-apply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false

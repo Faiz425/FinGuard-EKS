@@ -1,0 +1,22 @@
+{{- range prepend .Values.platformRoutes (dict "name" "finguard" "host" "finguard.local") }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: finguard-{{ .name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  secretName: finguard-{{ .name }}-tls
+  issuerRef:
+    name: ca-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - {{ .host }}
+{{- end }}
