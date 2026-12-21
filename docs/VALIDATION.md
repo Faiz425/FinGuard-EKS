@@ -13,6 +13,8 @@ The Envoy Gateway migration was verified on 21 December 2026 on `kind-finguard-e
 | Terraform and Kubernetes configuration | Terraform 1.15.7 formatted and validated all four roots with the remote backend disabled. Both charts passed strict Helm lint with their EKS and kind values. Both EKS chart renders passed server-side dry runs on kind. |
 | Workflow and security checks | actionlint passed. Checkov 3.4.15 found no failures across 306 Terraform checks and 126 rendered Kubernetes checks. Terraform had 20 documented skips. Trivy 0.74.0 found no High or Critical findings under the workflow's fix-availability policy, using the 21 December vulnerability database. |
 
+The final audit reran the published smoke test on a fresh `kind-finguard-portfolio-audit` cluster and repeated the server-side dry runs for both EKS chart renders. The 12 application tests passed in the locally built Python 3.12 container. The repository and image scans also passed with the current workflow's Trivy 0.77.0 and the 21 December 2026 vulnerability database.
+
 ## Reproduce the local checks
 
 Install Docker with Linux containers, kind, Helm, kubectl, Python 3.12+ and Bash. On Windows, Git Bash can use the Windows versions of these tools. Run from the repository root.
